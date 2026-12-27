@@ -25,7 +25,9 @@ export function DecisionCard({ d, clientName, onDone, compact }: { d: Decision; 
     <article className={`card dcard st-${d.status}`}>
       <div className="dcard-top">
         <span className="agent-chip">{agentLabel(d.agent)}</span>
-        <span className="muted">{TYPE[a.type] ?? a.type}{clientName ? ` · ${clientName}` : ""}</span>
+        <span className="muted">{TYPE[a.type] ?? a.type}{(clientName ?? d.ext_client) ? ` · ${clientName ?? d.ext_client}` : ""}</span>
+        {d.ext_source === "tarefas" && <span className="src-chip" title="Veio do sistema de tarefas da Impacto">Tarefas</span>}
+        {d.autonomy === "baixa" && d.status === "esperando" && <span className="src-chip easy" title="Tarefa simples: pronta para aprovar">Simples</span>}
       </div>
       <div className="dcard-body">
         {thumb && <img className="dcard-thumb" src={thumb} alt="" loading="lazy" />}
@@ -42,6 +44,9 @@ export function DecisionCard({ d, clientName, onDone, compact }: { d: Decision; 
           <button className="link-btn" onClick={() => { navigator.clipboard.writeText(String(a.text)); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copiado" : "Copiar texto"}</button>
         </div>
       )}
+      {a.type === "note" && a.text && <p className="dcard-line"><span className="muted">Próximo passo:</span> {String(a.text)}</p>}
+      {d.due_date && d.status === "esperando" && (() => { const late = Math.floor((Date.now() - new Date(d.due_date + "T23:59:59-03:00").getTime()) / 86400000); return <p className={`dcard-line ${late > 0 ? "err-text" : "muted"}`}>{late > 0 ? `Atrasada há ${late} dia${late > 1 ? "s" : ""}` : late === 0 ? "Vence hoje" : `Vence ${new Date(d.due_date + "T12:00:00").toLocaleDateString("pt-BR")}`}</p>; })()}
+      {d.ext_source === "tarefas" && <a className="link-btn" href="https://app.impactobrasiloficial.com/" target="_blank" rel="noreferrer">Abrir no sistema de tarefas</a>}
       {!compact && d.expected?.text && d.status !== "decidido" && <p className="dcard-line"><span className="muted">Esperado:</span> {d.expected.text}</p>}
       {d.status === "aguardando" && d.measure_at && <p className="dcard-line muted">Mede o resultado {new Date(d.measure_at).toLocaleDateString("pt-BR")}</p>}
       {d.result?.text && (

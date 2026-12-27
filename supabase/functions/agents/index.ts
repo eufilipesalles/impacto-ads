@@ -284,7 +284,7 @@ async function decide(sb: SupabaseClient, id: string, decision: string, who: str
   if (d.status !== "esperando") throw new Error("Este cartão já foi decidido.");
   if (decision === "reject") {
     await sb.from("decisions").update({ status: "recusado", decided_at: nowIso(), decided_by: who, closed_at: nowIso() }).eq("id", id);
-    await sb.from("client_learnings").insert({ client_id: d.client_id, decision_id: id, verdict: "recusado", text: `A equipe recusou: ${d.title}.` });
+    if (d.client_id) await sb.from("client_learnings").insert({ client_id: d.client_id, decision_id: id, verdict: "recusado", text: `A equipe recusou: ${d.title}.` });
     await bundleStatus(sb, d.bundle_id);
     return { ok: true, status: "recusado" };
   }

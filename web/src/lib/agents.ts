@@ -4,7 +4,7 @@ import type { CreativeAsset } from "./autopilot";
 
 export type DecisionStatus = "esperando" | "aprovado" | "executando" | "aguardando" | "decidido" | "recusado" | "falhou";
 export interface Decision {
-  id: string; client_id: string; source: string; agent: string; title: string; rationale: string | null;
+  id: string; client_id: string | null; source: string; ext_source?: string | null; ext_id?: string | null; ext_client?: string | null; due_date?: string | null; autonomy?: string | null; agent: string; title: string; rationale: string | null;
   action: { type: string; asset_name?: string; ad_name?: string; thumb?: string | null; amount?: number | null; text?: string; ad_account_id?: string; [k: string]: unknown };
   evidence: Record<string, unknown>;
   expected: { text?: string; window_days?: number; baseline?: { cost: number | null; results: number; kind: string } | null };

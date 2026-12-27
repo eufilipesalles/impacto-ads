@@ -42,7 +42,7 @@ export function DecisionsPage() {
               <div className="board-head"><h2>{col.title}</h2><span className="pill-count">{items.length}</span></div>
               <p className="help">{col.hint}</p>
               {list.loading ? <div className="loading">Carregando…</div>
-                : items.length ? items.map((d) => <DecisionCard key={d.id} d={d} clientName={c.id ? undefined : names.get(d.client_id)} onDone={list.reload} />)
+                : items.length ? items.map((d) => <DecisionCard key={d.id} d={d} clientName={c.id ? undefined : (d.client_id ? names.get(d.client_id) : undefined)} onDone={list.reload} />)
                 : <div className="empty small">Nada aqui</div>}
             </section>
           );
