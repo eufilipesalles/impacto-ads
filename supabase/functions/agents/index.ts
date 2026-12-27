@@ -458,7 +458,7 @@ async function financeDaily(sb: SupabaseClient) {
   const { data: camps } = ids.length ? await sb.from("campaigns").select("ad_account_id").in("ad_account_id", ids).eq("status", "ACTIVE") : { data: [] };
   const live = new Set((camps ?? []).map((c) => c.ad_account_id as string));
   await expireRequests(sb);
-  const { data: openReqs } = await sb.from("payment_requests").select("ad_account_id").in("status", ["aguardando_pix", "pix_gerado"]);
+  const { data: openReqs } = await sb.from("payment_requests").select("ad_account_id").in("status", ["aguardando_pix", "pix_gerado", "erro"]);
   const open = new Set((openReqs ?? []).map((r) => r.ad_account_id as string));
   let requested = 0;
   const summary: Json[] = [];
