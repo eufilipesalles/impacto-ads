@@ -1061,3 +1061,11 @@ th { font-weight: 500; }
 .crew-av.on:has(.avatar.full) { box-shadow: none; border-radius: 0; filter: drop-shadow(0 8px 14px rgba(0,0,0,.14)); }
 .avatar.full { border-radius: 0; }
 .crew:has(.avatar.full) { min-height: 104px; align-items: flex-end; }
+.crew { gap: 6px; }
+.crew-arrow { width: 24px; height: 24px; border-radius: 50%; border: 0; background: rgba(255,255,255,.6); color: var(--muted); font: 600 16px/1 var(--body); cursor: pointer; display: grid; place-items: center; padding-bottom: 2px; flex: none; align-self: center; }
+.crew-arrow:hover { background: #fff; color: var(--ink); }
+@media (prefers-color-scheme: dark) { .crew-arrow { background: rgba(255,255,255,.08); } }
+.crew:has(.avatar.full) { min-height: 128px; }
+.crew-dots { display: flex; justify-content: center; gap: 5px; margin-top: 8px; }
+.crew-dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(0,0,0,.18); }
+.crew-dots i.on { background: #ff6b00; width: 14px; border-radius: 3px; }

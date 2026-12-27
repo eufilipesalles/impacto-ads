@@ -82,6 +82,9 @@ export function Layout({ email }: { email: string }) {
   useEffect(() => { if (byRoute) { setLastAgent(byRoute.key); try { localStorage.setItem(AGENT_KEY, byRoute.key); } catch { /* */ } } }, [byRoute]);
   const i = CREW.indexOf(agent);
   const ring = [CREW[(i + CREW.length - 1) % CREW.length], agent, CREW[(i + 1) % CREW.length]];
+  const step = (d: number) => nav(href(CREW[(i + d + CREW.length) % CREW.length].home));
+  const wheelAt = useRef(0);
+  const touchX = useRef(0);
 
   // conversas do cliente (Theo)
   const [tick, setTick] = useState(0);
@@ -149,14 +152,20 @@ export function Layout({ email }: { email: string }) {
 
         {role !== "copy" && (
           <>
-            <div className="crew" role="tablist" aria-label="Agentes">
+            <div className="crew" role="tablist" aria-label="Agentes"
+              onWheel={(e) => { if (Math.abs(e.deltaY) + Math.abs(e.deltaX) < 12) return; const now = Date.now(); if (now - wheelAt.current < 450) return; wheelAt.current = now; step(e.deltaY + e.deltaX > 0 ? 1 : -1); }}
+              onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
+              onTouchEnd={(e) => { const dx = e.changedTouches[0].clientX - touchX.current; if (Math.abs(dx) > 30) step(dx < 0 ? 1 : -1); }}>
+              <button className="crew-arrow" onClick={() => step(-1)} aria-label="Agente anterior" title="Agente anterior">‹</button>
               {ring.map((a, n) => (
                 <button key={a.key} role="tab" aria-selected={n === 1} className={`crew-av ${n === 1 ? "on" : ""}`} title={`${a.name} · ${a.role}`}
                   onClick={() => nav(href(a.home))}>
-                  <AgentAvatar agent={a.key} size={n === 1 ? (a.key === "nina" ? 70 : 76) : 36} full={n === 1 && a.key === "nina"} />
+                  <AgentAvatar agent={a.key} size={n === 1 ? (a.key === "nina" ? 88 : 76) : 36} full={n === 1 && a.key === "nina"} />
                 </button>
               ))}
+              <button className="crew-arrow" onClick={() => step(1)} aria-label="Próximo agente" title="Próximo agente">›</button>
             </div>
+            <div className="crew-dots" aria-hidden="true">{CREW.map((a) => <i key={a.key} className={a.key === agent.key ? "on" : ""} />)}</div>
             <div className="crew-name">{agent.name}</div>
             <div className="crew-role">{agent.role}</div>
             <Link className="talk" to={href("/orquestrador")}><Icon name="chat" size={15} /> Conversar</Link>
