@@ -38,7 +38,7 @@ export function GestorPage() {
     <>
       <header className="page-head">
         <div>
-          <p className="eyebrow">Nina · Gestora de tráfego{c.client ? ` · ${c.client.name}` : ""}</p>
+          <p className="eyebrow">Aline · Gestora de tráfego{c.client ? ` · ${c.client.name}` : ""}</p>
           <h1>Métricas</h1>
           <p className="sub">Os números da semana contra a semana anterior, com o motivo da mudança e a próxima ação.{ai.data && !ai.data.ai ? " IA desligada: a explicação usa as regras do sistema." : ""}</p>
         </div>

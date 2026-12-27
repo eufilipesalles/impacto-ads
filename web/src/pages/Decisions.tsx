@@ -24,7 +24,7 @@ export function DecisionsPage() {
     <>
       <header className="page-head">
         <div>
-          <p className="eyebrow">Nina · Decisões{c.client ? ` · ${c.client.name}` : ""}</p>
+          <p className="eyebrow">Aline · Decisões{c.client ? ` · ${c.client.name}` : ""}</p>
           <h1>Decisões</h1>
           <p className="sub">{waiting ? `${waiting} esperando sua decisão.` : "Nada esperando decisão."} Cada cartão aprovado é executado, medido depois de alguns dias e vira aprendizado do cliente.</p>
         </div>

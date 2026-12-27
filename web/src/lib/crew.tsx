@@ -16,7 +16,7 @@ export const CREW: Agent[] = [
     routes: ["/orquestrador", "/estrategia", "/piloto"],
   },
   {
-    key: "nina", name: "Nina", role: "Gestora de tráfego", home: "/gestor", tint: "#f4ece5", tintDark: "#1f1915",
+    key: "nina", name: "Aline", role: "Gestora de tráfego", home: "/gestor", tint: "#f4ece5", tintDark: "#1f1915",
     nav: [
       { to: "/gestor", label: "Métricas", icon: "chart" },
       { to: "/criativos-semana", label: "Criativos da semana", icon: "image" },
