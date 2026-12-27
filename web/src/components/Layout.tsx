@@ -153,7 +153,7 @@ export function Layout({ email }: { email: string }) {
               {ring.map((a, n) => (
                 <button key={a.key} role="tab" aria-selected={n === 1} className={`crew-av ${n === 1 ? "on" : ""}`} title={`${a.name} · ${a.role}`}
                   onClick={() => nav(href(a.home))}>
-                  <AgentAvatar agent={a.key} size={n === 1 ? 64 : 34} />
+                  <AgentAvatar agent={a.key} size={n === 1 ? (a.key === "nina" ? 70 : 76) : 36} full={n === 1 && a.key === "nina"} />
                 </button>
               ))}
             </div>

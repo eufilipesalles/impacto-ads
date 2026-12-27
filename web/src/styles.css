@@ -1058,3 +1058,6 @@ th { font-weight: 500; }
 .src-chip.easy { background: var(--ok-bg); color: var(--ok); margin-left: 0; }
 .pk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pk-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5a00; box-shadow: 0 0 0 3px rgba(255, 90, 0, 0.18); flex: none; margin-right: 4px; }
+.crew-av.on:has(.avatar.full) { box-shadow: none; border-radius: 0; filter: drop-shadow(0 8px 14px rgba(0,0,0,.14)); }
+.avatar.full { border-radius: 0; }
+.crew:has(.avatar.full) { min-height: 104px; align-items: flex-end; }
