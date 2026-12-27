@@ -79,7 +79,7 @@ export function OrchestratorPage() {
         <div className="chat-hello">
           <AgentAvatar agent="theo" size={96} />
           <h2>Por onde começamos{first ? `, ${first}` : ""}?</h2>
-          <p className="muted">O Theo divide o pedido entre a Aline (tráfego e criativos) e o Caio (financeiro) e devolve um pacote para você aprovar.</p>
+          <p className="muted">O Theo divide o pedido entre o Filipe (tráfego e criativos) e o Caio (financeiro) e devolve um pacote para você aprovar.</p>
           {input}
           <div className="chips">{IDEAS.map((i) => <button key={i} className="chip" onClick={() => send(i)}>{i}</button>)}</div>
         </div>
@@ -97,7 +97,7 @@ export function OrchestratorPage() {
               </div>
             ))}
             {pendingMsg !== null && busy && <div className="msg user"><p className="msg-text">{pendingMsg}</p></div>}
-            {busy && <div className="msg agent"><p className="msg-who"><AgentAvatar agent="theo" size={20} /> <b>Theo</b></p><p className="msg-text muted">Distribuindo para a Aline e o Caio…</p></div>}
+            {busy && <div className="msg agent"><p className="msg-who"><AgentAvatar agent="theo" size={20} /> <b>Theo</b></p><p className="msg-text muted">Distribuindo para o Filipe e o Caio…</p></div>}
             <div ref={endRef} />
           </div>
           {err && <p className="err-text">{err}</p>}

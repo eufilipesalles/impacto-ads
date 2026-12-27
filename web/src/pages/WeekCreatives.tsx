@@ -55,7 +55,7 @@ export function WeekCreativesPage() {
     <>
       <header className="page-head">
         <div>
-          <p className="eyebrow">Aline · Criativos da semana{c.client ? ` · ${c.client.name}` : ""}</p>
+          <p className="eyebrow">Filipe · Criativos da semana{c.client ? ` · ${c.client.name}` : ""}</p>
           <h1>Criativos da semana</h1>
           <p className="sub">Envie aqui os criativos da semana de cada cliente. O Gestor IA lê cada peça, cruza com o que já está performando e abre as decisões no quadro.</p>
         </div>

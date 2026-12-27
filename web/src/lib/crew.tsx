@@ -16,7 +16,7 @@ export const CREW: Agent[] = [
     routes: ["/orquestrador", "/estrategia", "/piloto"],
   },
   {
-    key: "nina", name: "Aline", role: "Gestora de tráfego", home: "/gestor", tint: "#f4ece5", tintDark: "#1f1915",
+    key: "nina", name: "Filipe", role: "Gestor de tráfego", home: "/gestor", tint: "#f4ece5", tintDark: "#1f1915",
     nav: [
       { to: "/gestor", label: "Métricas", icon: "chart" },
       { to: "/criativos-semana", label: "Criativos da semana", icon: "image" },
@@ -47,9 +47,9 @@ export function agentOf(label: string | null | undefined): Agent | null {
 export const agentLabel = (label: string | null | undefined) => { const a = agentOf(label); return a ? a.name : label ?? "Theo"; };
 
 // ---------- Avatares (ilustrações próprias) ----------
-const LOOK: Record<AgentKey, { bg: string; skin: string; hair: string; shirt: string; style: "wave" | "bun" | "short" }> = {
+const LOOK: Record<AgentKey, { bg: string; skin: string; hair: string; shirt: string; style: "wave" | "bun" | "short" | "fade" }> = {
   theo: { bg: "#cfdde8", skin: "#e9b98f", hair: "#2a2f45", shirt: "#3d6fb6", style: "wave" },
-  nina: { bg: "#f6d7c3", skin: "#c98a5e", hair: "#3a2218", shirt: "#e0703a", style: "bun" },
+  nina: { bg: "#f6d7c3", skin: "#d9a273", hair: "#2b1d16", shirt: "#e0703a", style: "fade" },
   caio: { bg: "#cfe5d5", skin: "#f0c7a1", hair: "#8a5a2b", shirt: "#2f8a5b", style: "short" },
 };
 
@@ -66,10 +66,12 @@ export function AgentAvatar({ agent, size = 40 }: { agent: AgentKey; size?: numb
         <ellipse cx="32" cy="29" rx="13" ry="14.5" fill={k.skin} />
         {k.style === "wave" && <path d="M18 28c-1-10 6-16 14-16 9 0 15 5 14 15-3-5-7-7-12-6-5 1-9 0-11-3-2 3-3 6-5 10z" fill={k.hair} />}
         {k.style === "bun" && <path d="M18.5 30c-1.5-11 5.5-17 13.5-17s15 6 13.5 17c-2-6-6-9-13.5-9.5C25 20.5 21 24 18.5 30z" fill={k.hair} />}
+        {k.style === "fade" && <path d="M19 27c-.5-9.5 5.5-15 13.5-15C40 12 46 16.5 45.5 25.5c-1.5-2.5-4-4-7-4.5-3 2-8 2.5-12.5 1.5-3 .5-5.5 2-7 4.5z" fill={k.hair} />}
         {k.style === "short" && <path d="M19 26c0-9 6-13.5 13-13.5S45 17 45 26c-3-3-6-5-13-5s-10 2-13 5z" fill={k.hair} />}
         <circle cx="27" cy="30" r="1.7" fill="#1d1d1f" />
         <circle cx="37" cy="30" r="1.7" fill="#1d1d1f" />
         <path d="M27.5 36.5c2.6 2.2 6.4 2.2 9 0" stroke="#1d1d1f" strokeWidth="1.8" fill="none" strokeLinecap="round" />
+        {k.style === "fade" && <path d="M20 33c1 7 6 11.5 12 11.5S43 40 44 33c-2 3.5-5 5-6.5 5.2-1.8-1.6-9.2-1.6-11 0C25 38 22 36.5 20 33z" fill={k.hair} opacity=".85" />}
         {agent === "caio" && <><circle cx="27" cy="30" r="4.2" fill="none" stroke="#1d1d1f" strokeWidth="1.4" /><circle cx="37" cy="30" r="4.2" fill="none" stroke="#1d1d1f" strokeWidth="1.4" /><path d="M31.2 30h1.6" stroke="#1d1d1f" strokeWidth="1.4" /></>}
       </g>
     </svg>
