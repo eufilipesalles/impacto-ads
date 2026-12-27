@@ -12,6 +12,7 @@ import { Fuel } from "../components/Fuel";
 import { DEMO } from "../lib/supabase";
 import { Reconcile } from "../components/Reconcile";
 import { addDays, brToday } from "../lib/period";
+import { FinanceStrip } from "../components/FinanceStrip";
 
 const PERIODS = [7, 14, 30, 90];
 
@@ -84,6 +85,8 @@ export function ClientPage() {
           ))}
         </div>
       )}
+
+      <FinanceStrip clientId={id} />
 
       <section className="card">
         <div className={`kpis ${sales ? "six" : ""}`}>

@@ -18,6 +18,11 @@ import { CreativesPage } from "./pages/Creatives";
 import { AutopilotPage } from "./pages/Autopilot";
 import { MaterialsPage } from "./pages/Materials";
 import { StrategyPage } from "./pages/Strategy";
+import { DecisionsPage } from "./pages/Decisions";
+import { WeekCreativesPage } from "./pages/WeekCreatives";
+import { GestorPage } from "./pages/Gestor";
+import { OrchestratorPage } from "./pages/Orchestrator";
+import { FinancePage } from "./pages/Finance";
 
 export default function App() {
   const [session, setSession] = useState<Session | null | undefined>(DEMO ? null : undefined);
@@ -87,6 +92,11 @@ export default function App() {
           <Route path="estrategia" element={<StrategyPage />} />
           <Route path="relatorios" element={<ReportsHub />} />
           <Route path="gerenciador" element={<ManagerPage />} />
+          <Route path="decisoes" element={<DecisionsPage />} />
+          <Route path="criativos-semana" element={<WeekCreativesPage />} />
+          <Route path="gestor" element={<GestorPage />} />
+          <Route path="orquestrador" element={<OrchestratorPage />} />
+          <Route path="financeiro" element={<FinancePage />} />
           <Route path="alertas" element={<AlertsPage />} />
           <Route path="configuracoes" element={<SettingsPage />} />
           <Route path="conta" element={<AccountPage email={email} />} />

@@ -2,6 +2,7 @@ import { NavLink, Outlet } from "react-router-dom";
 import { supabase, DEMO } from "../lib/supabase";
 import { useAsync } from "../lib/hooks";
 import { getAlerts } from "../lib/api";
+import { agentCounts } from "../lib/agents";
 import { pagesOf, useAccess } from "../lib/role";
 
 export function BrandMark() {
@@ -20,10 +21,17 @@ export function Layout({ email }: { email: string }) {
   const role = access.role;
   const { data: alerts } = useAsync(() => (role === "copy" ? Promise.resolve([]) : getAlerts("open")), [role]);
   const critical = (alerts ?? []).filter((a) => a.severity === "critical").length;
+  const { data: counts } = useAsync(() => (role === "copy" ? Promise.resolve({ pending: 0, money: 0 }) : agentCounts()), [role]);
+  const pending = counts?.pending ?? 0, money = counts?.money ?? 0;
   const q = DEMO ? window.location.search.replace(/[&?](cliente|aba|dias)=[^&]*/g, "") : "";
   const all = [
     { to: `/${q}`, label: "Hoje", end: true },
     { to: `/clientes${q}`, label: "Clientes" },
+    { to: `/orquestrador${q}`, label: "Orquestrador", group: "Agentes" },
+    { to: `/decisoes${q}`, label: "Decisões", badge: pending },
+    { to: `/criativos-semana${q}`, label: "Criativos da semana" },
+    { to: `/gestor${q}`, label: "Gestor IA" },
+    { to: `/financeiro${q}`, label: "Financeiro", badge: money, endGroup: true },
     { to: `/gerenciador${q}`, label: "Gerenciador" },
     { to: `/estrategia${q}`, label: "Estratégia" },
     { to: `/piloto${q}`, label: "Piloto automático" },
@@ -41,10 +49,13 @@ export function Layout({ email }: { email: string }) {
         <div className="brand"><BrandMark /><span className="brand-name">Impacto <span>Ads</span></span></div>
         <nav className="nav">
           {links.map((l) => (
-            <NavLink key={l.label} to={l.to} end={l.end} className={({ isActive }) => (isActive ? "active" : "")}>
-              {l.label}
-              {l.badge ? <span className="pill">{l.badge}</span> : null}
-            </NavLink>
+            <div key={l.label} className={`${"group" in l && l.group ? "nav-group" : ""}${"endGroup" in l && l.endGroup ? " nav-end" : ""}`}>
+              {"group" in l && l.group && <p className="nav-label">{l.group}</p>}
+              <NavLink to={l.to} end={l.end} className={({ isActive }) => (isActive ? "active" : "")}>
+                {l.label}
+                {l.badge ? <span className="pill">{l.badge}</span> : null}
+              </NavLink>
+            </div>
           ))}
         </nav>
         <div className="side-foot">
