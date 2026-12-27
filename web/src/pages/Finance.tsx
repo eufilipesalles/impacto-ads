@@ -5,6 +5,7 @@ import { billingLink, cancelTopup, getFinance, requestTopup, runFinance, type Fi
 import { useAsync } from "../lib/hooks";
 import { money, timeAgo } from "../lib/format";
 import { DEMO } from "../lib/supabase";
+import { useClientParam } from "../components/ClientPicker";
 
 export const FIN_STATUS: Record<string, { t: string; cls: string }> = {
   sem_saldo: { t: "Sem saldo", cls: "crit" }, recarregar: { t: "Recarregar", cls: "crit" }, atencao: { t: "Atenção", cls: "warn" },
@@ -69,10 +70,11 @@ function Row({ a, req, onChange }: { a: FinanceAccount; req?: PaymentRequest; on
 
 export function FinancePage() {
   const fin = useAsync(getFinance, []);
+  const c = useClientParam(true);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<"atencao" | "todas">("atencao");
-  const accs = [...(fin.data?.accounts ?? [])].sort((a, b) => ORDER.indexOf(a.finance_status ?? "") - ORDER.indexOf(b.finance_status ?? "") || (a.days_left ?? 99) - (b.days_left ?? 99));
-  const reqs = fin.data?.requests ?? [];
+  const accs = [...(fin.data?.accounts ?? []).filter((a) => !c.id || a.client_id === c.id)].sort((a, b) => ORDER.indexOf(a.finance_status ?? "") - ORDER.indexOf(b.finance_status ?? "") || (a.days_left ?? 99) - (b.days_left ?? 99));
+  const reqs = (fin.data?.requests ?? []).filter((r) => !c.id || r.client_id === c.id);
   const open = new Map<string, PaymentRequest>();
   for (const r of reqs) if (!open.has(r.ad_account_id) && ["aguardando_pix", "pix_gerado", "erro", "expirado"].includes(r.status)) open.set(r.ad_account_id, r);
   const shown = filter === "todas" ? accs : accs.filter((a) => ["sem_saldo", "recarregar", "atencao"].includes(a.finance_status ?? "") || open.has(a.id));
@@ -84,9 +86,9 @@ export function FinancePage() {
     <>
       <header className="page-head">
         <div>
-          <p className="eyebrow"><span className="eyebrow-dot" />Agentes · Financeiro</p>
+          <p className="eyebrow">Caio · Financeiro{c.client ? ` · ${c.client.name}` : ""}</p>
           <h1>Saldos e recargas</h1>
-          <p className="sub">Todo dia às 7h o agente confere o saldo de cada conta, calcula quantos dias ele dura e abre o pedido de recarga com o valor da última recarga. O Pix entra aqui assim que é gerado, e o pagamento é marcado sozinho quando o saldo sobe. Última conferência {timeAgo(checked)}.</p>
+          <p className="sub">Todo dia às 7h o agente confere o saldo de cada conta, calcula quantos dias ele dura e abre o pedido de recarga com o valor do último depósito pago. O Pix entra aqui assim que é gerado, e o pagamento é marcado sozinho quando o saldo sobe. Última conferência {timeAgo(checked)}.</p>
         </div>
         <div className="head-actions">
           <div className="seg"><button className={filter === "atencao" ? "on" : ""} onClick={() => setFilter("atencao")}>Precisam de atenção</button><button className={filter === "todas" ? "on" : ""} onClick={() => setFilter("todas")}>Todas</button></div>
@@ -107,7 +109,7 @@ export function FinancePage() {
       <section className="card" style={{ marginTop: 18 }}>
         <div className="table-wrap">
           <table className="fin-table">
-            <thead><tr><th>Cliente</th><th>Situação</th><th>Saldo</th><th>Gasto/dia</th><th>Dura</th><th>Última recarga</th><th>Recarga</th></tr></thead>
+            <thead><tr><th>Cliente</th><th>Situação</th><th>Saldo</th><th>Gasto/dia</th><th>Dura</th><th>Último depósito</th><th>Recarga</th></tr></thead>
             <tbody>
               {fin.loading ? <tr><td colSpan={7} className="loading">Carregando…</td></tr>
                 : shown.length ? shown.map((a) => <Row key={a.id} a={a} req={open.get(a.id)} onChange={fin.reload} />)

@@ -492,7 +492,7 @@ async function financeRequest(sb: SupabaseClient, accountId: string, amount: num
   const last = num(a.last_topup_amount);
   const value = amount ?? (last || Math.max(50, Math.ceil((avg * 7) / 50) * 50));
   const bal = info?.bal ?? num(a.prepaid_balance);
-  const how = amount ? "" : last ? " Valor da última recarga." : ` Sem histórico de recarga no sistema: estimativa para 7 dias (${money(avg)}/dia); confirmar pelo último Pix ao gerar.`;
+  const how = amount ? "" : last ? " Valor do último depósito pago." : ` Sem histórico de recarga no sistema: estimativa para 7 dias (${money(avg)}/dia); o valor final sai do último depósito pago no histórico do Meta.`;
   const reason = amount ? `Pedido manual de ${who}.`
     : info?.status === "sem_saldo" ? `Conta sem saldo (${money(bal)}) com campanha ativa.${how}`
     : `Saldo de ${money(bal)} dura ~${info?.daysLeft ?? "?"} dias no ritmo de ${money(avg)}/dia.${how}`;

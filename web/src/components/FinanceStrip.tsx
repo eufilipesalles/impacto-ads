@@ -23,13 +23,13 @@ export function FinanceStrip({ clientId }: { clientId: string }) {
               <span className={`verdict-tag ${st.cls}`}>{st.t}</span>
               <b className="num">{a.prepaid_balance === null ? a.funding_display ?? "—" : money(a.prepaid_balance)}</b>
               {a.days_left !== null && <span className="muted">dura ~{String(a.days_left).replace(".", ",")} dias no ritmo de {money(a.avg_daily_spend)}/dia</span>}
-              {a.last_topup_amount && <span className="muted">· última recarga {money(a.last_topup_amount)}</span>}
+              {a.last_topup_amount && <span className="muted">· último depósito {money(a.last_topup_amount)}</span>}
             </div>
           </div>
         );
       })}
       <div className="fin-strip-pix">
-        {open ? <PixBox r={open} onChange={fin.reload} /> : lastPaid ? <p className="help">Última recarga paga {timeAgo(lastPaid.paid_at)} ({money(lastPaid.amount)}).</p> : <p className="help">Nenhum pedido de recarga aberto.</p>}
+        {open ? <PixBox r={open} onChange={fin.reload} /> : lastPaid ? <p className="help">Último depósito pago {timeAgo(lastPaid.paid_at)} ({money(lastPaid.amount)}).</p> : <p className="help">Nenhum pedido de recarga aberto.</p>}
         <Link className="link-btn" to={`/financeiro${DEMO ? "?demo" : ""}`}>Ver todas as contas →</Link>
       </div>
     </section>

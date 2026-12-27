@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { agentLabel } from "../lib/crew";
 import { decide, type Decision } from "../lib/agents";
 import { money, timeAgo } from "../lib/format";
 
@@ -23,7 +24,7 @@ export function DecisionCard({ d, clientName, onDone, compact }: { d: Decision; 
   return (
     <article className={`card dcard st-${d.status}`}>
       <div className="dcard-top">
-        <span className="agent-chip">{d.agent}</span>
+        <span className="agent-chip">{agentLabel(d.agent)}</span>
         <span className="muted">{TYPE[a.type] ?? a.type}{clientName ? ` · ${clientName}` : ""}</span>
       </div>
       <div className="dcard-body">
@@ -34,7 +35,7 @@ export function DecisionCard({ d, clientName, onDone, compact }: { d: Decision; 
         </div>
       </div>
       {a.type === "set_budget" && a.amount ? <p className="dcard-line">Novo orçamento: <b className="num">{money(Number(a.amount))}/dia</b></p> : null}
-      {a.type === "finance_topup" && <p className="dcard-line">Valor: <b className="num">{a.amount ? money(Number(a.amount)) : "última recarga"}</b></p>}
+      {a.type === "finance_topup" && <p className="dcard-line">Valor: <b className="num">{a.amount ? money(Number(a.amount)) : "último depósito"}</b></p>}
       {a.type === "client_message" && a.text && (
         <div className="dcard-msg">
           <p>{a.text}</p>

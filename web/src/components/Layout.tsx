@@ -1,77 +1,224 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { supabase, DEMO } from "../lib/supabase";
 import { useAsync } from "../lib/hooks";
-import { getAlerts } from "../lib/api";
-import { agentCounts } from "../lib/agents";
+import { getAlerts, getClients } from "../lib/api";
+import { agentCounts, getThreads } from "../lib/agents";
 import { pagesOf, useAccess } from "../lib/role";
+import { timeAgo } from "../lib/format";
+import { AgentAvatar, CREW, Icon, type Agent, type AgentKey, type IconName } from "../lib/crew";
+import { storeClient, storedClient } from "./ClientPicker";
 
 export function BrandMark() {
   return (
     <svg className="brand-mark" viewBox="0 0 32 32" aria-hidden="true">
-      <rect width="32" height="32" rx="7" fill="#ffffff" fillOpacity="0.08" />
-      <rect x="7" y="17" width="4" height="8" rx="1" fill="#fff" fillOpacity="0.55" />
+      <rect width="32" height="32" rx="8" fill="#0b0b0c" />
+      <rect x="8" y="17" width="4" height="8" rx="1" fill="#fff" fillOpacity="0.55" />
       <rect x="14" y="11" width="4" height="14" rx="1" fill="#fff" />
-      <rect x="21" y="6" width="4" height="19" rx="1" fill="#FF6B00" />
+      <rect x="20" y="6" width="4" height="19" rx="1" fill="#FF6B00" />
     </svg>
   );
+}
+
+const AGENT_KEY = "impacto.agente";
+const TOOLS: { to: string; label: string; icon: IconName; end?: boolean }[] = [
+  { to: "/", label: "Hoje", icon: "home", end: true },
+  { to: "/clientes", label: "Clientes", icon: "users" },
+  { to: "/gerenciador", label: "Gerenciador", icon: "megaphone" },
+];
+const MORE: { to: string; label: string; icon: IconName }[] = [
+  { to: "/materiais", label: "Materiais", icon: "folder" },
+  { to: "/configuracoes", label: "Configurações", icon: "settings" },
+  { to: "/conta", label: "Alterar senha", icon: "key" },
+];
+const initials = (s: string) => s.replace(/[^\p{L}\p{N}\s]/gu, "").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+
+function useOutside(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const on = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) close(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
+    document.addEventListener("mousedown", on); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", on); document.removeEventListener("keydown", key); };
+  }, [open, close]);
+  return ref;
 }
 
 export function Layout({ email }: { email: string }) {
   const access = useAccess();
   const role = access.role;
+  const loc = useLocation();
+  const nav = useNavigate();
+  const [sp, setSp] = useSearchParams();
+
   const { data: alerts } = useAsync(() => (role === "copy" ? Promise.resolve([]) : getAlerts("open")), [role]);
   const critical = (alerts ?? []).filter((a) => a.severity === "critical").length;
-  const { data: counts } = useAsync(() => (role === "copy" ? Promise.resolve({ pending: 0, money: 0 }) : agentCounts()), [role]);
-  const pending = counts?.pending ?? 0, money = counts?.money ?? 0;
-  const q = DEMO ? window.location.search.replace(/[&?](cliente|aba|dias)=[^&]*/g, "") : "";
-  const all = [
-    { to: `/${q}`, label: "Hoje", end: true },
-    { to: `/clientes${q}`, label: "Clientes" },
-    { to: `/orquestrador${q}`, label: "Orquestrador", group: "Agentes" },
-    { to: `/decisoes${q}`, label: "Decisões", badge: pending },
-    { to: `/criativos-semana${q}`, label: "Criativos da semana" },
-    { to: `/gestor${q}`, label: "Gestor IA" },
-    { to: `/financeiro${q}`, label: "Financeiro", badge: money, endGroup: true },
-    { to: `/gerenciador${q}`, label: "Gerenciador" },
-    { to: `/estrategia${q}`, label: "Estratégia" },
-    { to: `/piloto${q}`, label: "Piloto automático" },
-    { to: `/criativos${q}`, label: "Criativos" },
-    { to: `/materiais${q}`, label: "Materiais" },
-    { to: `/relatorios${q}`, label: "Relatórios" },
-    { to: `/alertas${q}`, label: "Alertas", badge: critical },
-    { to: `/configuracoes${q}`, label: "Configurações" },
-  ];
-  const links = role === "copy" ? all.filter((l) => pagesOf(access).includes(l.to.split(/[/?]/)[1])) : all;
+  const { data: counts } = useAsync(() => (role === "copy" ? Promise.resolve({ pending: 0, money: 0 }) : agentCounts()), [role, loc.pathname]);
+  const badges = { pending: counts?.pending ?? 0, money: counts?.money ?? 0, alerts: critical };
+
+  // cliente selecionado (rodapé do menu)
+  const clients = useAsync(getClients, []);
+  const list = useMemo(() => (clients.data ?? []).filter((c) => c.active).sort((a, b) => a.name.localeCompare(b.name)), [clients.data]);
+  const routeClient = loc.pathname.startsWith("/cliente/") ? loc.pathname.split("/")[2] : "";
+  const clientId = routeClient || sp.get("cliente") || storedClient();
+  const client = list.find((c) => c.id === clientId) ?? null;
+  useEffect(() => { if (routeClient) storeClient(routeClient); }, [routeClient]);
+
+  // links levam junto o modo demonstração e o cliente escolhido
+  const href = (path: string) => {
+    const p = new URLSearchParams();
+    if (DEMO) p.set("demo", "");
+    if (client) p.set("cliente", client.id);
+    const s = p.toString().replace("demo=", "demo");
+    return s ? `${path}?${s}` : path;
+  };
+
+  // agente ativo: pela rota; fora das telas de agente, o último usado
+  const byRoute = CREW.find((a) => a.routes.some((r) => loc.pathname === r || loc.pathname.startsWith(r + "/")));
+  const [lastAgent, setLastAgent] = useState<AgentKey>(() => { try { return (localStorage.getItem(AGENT_KEY) as AgentKey) || "nina"; } catch { return "nina"; } });
+  const agent: Agent = byRoute ?? CREW.find((a) => a.key === lastAgent) ?? CREW[1];
+  useEffect(() => { if (byRoute) { setLastAgent(byRoute.key); try { localStorage.setItem(AGENT_KEY, byRoute.key); } catch { /* */ } } }, [byRoute]);
+  const i = CREW.indexOf(agent);
+  const ring = [CREW[(i + CREW.length - 1) % CREW.length], agent, CREW[(i + 1) % CREW.length]];
+
+  // conversas do cliente (Theo)
+  const [tick, setTick] = useState(0);
+  useEffect(() => { const f = () => setTick((t) => t + 1); window.addEventListener("threads-changed", f); return () => window.removeEventListener("threads-changed", f); }, []);
+  const threads = useAsync(() => (client && role !== "copy" ? getThreads(client.id) : Promise.resolve([])), [client?.id, tick, role]);
+  const thread = sp.get("conversa");
+
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useOutside(moreOpen, () => setMoreOpen(false));
+  const [pickOpen, setPickOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const pickRef = useOutside(pickOpen, () => { setPickOpen(false); setQuery(""); });
+
+  function chooseClient(id: string) {
+    storeClient(id);
+    setPickOpen(false); setQuery("");
+    if (routeClient) { if (id) nav(`/cliente/${id}${DEMO ? "?demo" : ""}`); return; }
+    const next = new URLSearchParams(sp);
+    if (id) next.set("cliente", id); else next.delete("cliente");
+    next.delete("conversa");
+    setSp(next, { replace: true });
+  }
+
+  const allowed = role === "copy" ? pagesOf(access) : null;
+  const can = (to: string) => !allowed || allowed.includes(to.split(/[/?]/)[1]);
+  const isOn = (to: string, end?: boolean) => (end ? loc.pathname === to : loc.pathname === to || loc.pathname.startsWith(to + "/"));
+  const member = useAsync(async () => {
+    if (DEMO || !email.includes("@")) return null;
+    const { data } = await supabase.from("team_members").select("name").eq("email", email).maybeSingle();
+    return (data?.name as string | undefined) ?? null;
+  }, [email]);
+  const name = member.data ?? (email.includes("@") ? email.split("@")[0].split(/[._-]/)[0] : email);
+  const display = name ? name[0].toUpperCase() + name.slice(1) : "Você";
+  useEffect(() => { try { if (name) localStorage.setItem("impacto.nome", display); } catch { /* */ } }, [display]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtered = list.filter((c) => c.name.toLowerCase().includes(query.toLowerCase()));
+  const style = { "--tint": agent.tint, "--tint-dark": agent.tintDark } as CSSProperties;
 
   return (
-    <div className="shell">
+    <div className="shell" style={style}>
       <aside className="side">
-        <div className="brand"><BrandMark /><span className="brand-name">Impacto <span>Ads</span></span></div>
-        <nav className="nav">
-          {links.map((l) => (
-            <div key={l.label} className={`${"group" in l && l.group ? "nav-group" : ""}${"endGroup" in l && l.endGroup ? " nav-end" : ""}`}>
-              {"group" in l && l.group && <p className="nav-label">{l.group}</p>}
-              <NavLink to={l.to} end={l.end} className={({ isActive }) => (isActive ? "active" : "")}>
-                {l.label}
-                {l.badge ? <span className="pill">{l.badge}</span> : null}
-              </NavLink>
+        <div className="side-top">
+          <Link to={href("/")} className="brand" aria-label="Impacto Ads, início"><BrandMark /><span className="brand-name">Impacto <span>Ads</span></span></Link>
+          {can("/orquestrador") && <Link className="icon-btn ghost" to={href("/orquestrador")} title="Nova conversa com o Theo" aria-label="Nova conversa"><Icon name="plus" /></Link>}
+        </div>
+
+        <div className="tools">
+          {TOOLS.filter((t) => can(t.to)).map((t) => (
+            <NavLink key={t.to} to={href(t.to)} end={t.end} className={() => `tool ${isOn(t.to, t.end) ? "on" : ""}`} title={t.label} aria-label={t.label}>
+              <Icon name={t.icon} />
+            </NavLink>
+          ))}
+          <div className="more" ref={moreRef}>
+            <button className={`tool ${moreOpen || MORE.some((m) => isOn(m.to)) ? "on" : ""}`} title="Mais" aria-label="Mais ferramentas" aria-expanded={moreOpen} onClick={() => setMoreOpen((o) => !o)}>
+              <Icon name="grid" />
+            </button>
+            {moreOpen && (
+              <div className="menu" role="menu">
+                {MORE.filter((m) => can(m.to)).map((m) => (
+                  <Link key={m.to} role="menuitem" to={href(m.to)} onClick={() => setMoreOpen(false)}><Icon name={m.icon} /> {m.label}</Link>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {role !== "copy" && (
+          <>
+            <div className="crew" role="tablist" aria-label="Agentes">
+              {ring.map((a, n) => (
+                <button key={a.key} role="tab" aria-selected={n === 1} className={`crew-av ${n === 1 ? "on" : ""}`} title={`${a.name} · ${a.role}`}
+                  onClick={() => nav(href(a.home))}>
+                  <AgentAvatar agent={a.key} size={n === 1 ? 64 : 34} />
+                </button>
+              ))}
             </div>
+            <div className="crew-name">{agent.name}</div>
+            <div className="crew-role">{agent.role}</div>
+            <Link className="talk" to={href("/orquestrador")}><Icon name="chat" size={15} /> Conversar</Link>
+          </>
+        )}
+
+        <nav className="anav">
+          {(role === "copy" ? CREW.flatMap((a) => a.nav) : agent.nav).filter((n) => can(n.to)).map((n) => (
+            <NavLink key={n.to} to={href(n.to)} className={() => (isOn(n.to) ? "on" : "")}>
+              <Icon name={n.icon} /><span>{n.label}</span>
+              {n.badge && badges[n.badge] ? <span className="count">{badges[n.badge]}</span> : null}
+            </NavLink>
           ))}
         </nav>
+
+        {role !== "copy" && (
+          <div className="convs">
+            <p className="side-label">Conversas</p>
+            {(threads.data ?? []).slice(0, 6).map((t) => (
+              <Link key={t.id} to={`${href("/orquestrador")}${href("/orquestrador").includes("?") ? "&" : "?"}conversa=${t.id}`} className={`conv ${thread === t.id && isOn("/orquestrador") ? "on" : ""}`}>
+                <span className="conv-dot" /><span className="conv-title">{t.title}</span><span className="conv-time">{timeAgo(t.updated_at)}</span>
+              </Link>
+            ))}
+            {!(threads.data ?? []).length && <p className="side-empty">{client ? "Nenhuma conversa ainda." : "Escolha um cliente."}</p>}
+          </div>
+        )}
+
         <div className="side-foot">
-          <span>{email}</span>
-          <NavLink to={`/conta${q}`} style={{ color: "#b5b1ac" }}>Alterar senha</NavLink>
-          {!DEMO && <button onClick={() => supabase.auth.signOut()}>Sair</button>}
+          <div className="picker" ref={pickRef}>
+            {pickOpen && (
+              <div className="picker-pop">
+                <label className="picker-search"><Icon name="search" size={16} /><input autoFocus placeholder="Buscar cliente" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+                <div className="picker-list">
+                  {!query && <button className={!client ? "on" : ""} onClick={() => chooseClient("")}><span className="cl-av all"><Icon name="grid" size={14} /></span>Todos os clientes</button>}
+                  {filtered.map((c) => (
+                    <button key={c.id} className={c.id === client?.id ? "on" : ""} onClick={() => chooseClient(c.id)}>
+                      <span className="cl-av">{initials(c.name)}</span>{c.name}
+                    </button>
+                  ))}
+                  {!filtered.length && <p className="side-empty">Nenhum cliente com esse nome.</p>}
+                </div>
+              </div>
+            )}
+            <button className="client-card" onClick={() => setPickOpen((o) => !o)} aria-expanded={pickOpen}>
+              <span className={`cl-av ${client ? "" : "all"}`}>{client ? initials(client.name) : <Icon name="grid" size={14} />}</span>
+              <span className="cc-text"><b>{client?.name ?? "Todos os clientes"}</b><small>Trocar de cliente</small></span>
+              <Icon name="chevronUp" size={16} />
+            </button>
+          </div>
+          <div className="user-row">
+            <span className="u-av">{display[0]}</span>
+            <span className="u-name" title={email}>{display}</span>
+            <Link className="icon-btn ghost" to={href("/conta")} title="Conta" aria-label="Conta"><Icon name="settings" size={16} /></Link>
+            {!DEMO && <button className="icon-btn ghost" onClick={() => supabase.auth.signOut()} title="Sair" aria-label="Sair"><Icon name="logout" size={16} /></button>}
+          </div>
         </div>
       </aside>
-      <div>
+      <div className="stage">
         <div className="mobile-bar">
-          <div className="brand"><BrandMark /><span className="brand-name">Impacto <span>Ads</span></span></div>
+          <Link to={href("/")} className="brand"><BrandMark /><span className="brand-name">Impacto <span>Ads</span></span></Link>
           <nav>
-            {links.map((l) => (
-              <NavLink key={l.label} to={l.to} end={l.end} className={({ isActive }) => (isActive ? "active" : "")}>
-                {l.label}{l.badge ? ` (${l.badge})` : ""}
-              </NavLink>
+            {[...TOOLS, ...CREW.flatMap((a) => a.nav)].filter((l) => can(l.to)).map((l) => (
+              <NavLink key={l.to} to={href(l.to)} className={() => (isOn(l.to, "end" in l && l.end) ? "active" : "")}>{l.label}</NavLink>
             ))}
           </nav>
         </div>

@@ -6,6 +6,7 @@ import { useAsync } from "../lib/hooks";
 import { count, money, timeAgo } from "../lib/format";
 import { ClientPicker, useClientParam } from "../components/ClientPicker";
 import { DEMO } from "../lib/supabase";
+import { AgentAvatar } from "../lib/crew";
 
 const dm = (iso: string) => new Date(iso + "T12:00:00Z").toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "UTC" });
 function Delta({ now, prev, lowerIsBetter }: { now: number | null; prev: number | null; lowerIsBetter?: boolean }) {
@@ -37,8 +38,8 @@ export function GestorPage() {
     <>
       <header className="page-head">
         <div>
-          <p className="eyebrow"><span className="eyebrow-dot" />Agentes · Gestor IA</p>
-          <h1>Métricas explicadas</h1>
+          <p className="eyebrow">Nina · Gestora de tráfego{c.client ? ` · ${c.client.name}` : ""}</p>
+          <h1>Métricas</h1>
           <p className="sub">Os números da semana contra a semana anterior, com o motivo da mudança e a próxima ação.{ai.data && !ai.data.ai ? " IA desligada: a explicação usa as regras do sistema." : ""}</p>
         </div>
         <div className="head-actions">
@@ -68,7 +69,7 @@ export function GestorPage() {
           </section>
 
           <section className="card gx-why">
-            <div className="gx-avatar" aria-hidden="true">G</div>
+            <div className="gx-avatar" aria-hidden="true"><AgentAvatar agent="nina" size={40} /></div>
             <div>
               <p className="eyebrow">Por que {e.by_ai ? "· leitura da IA" : "· regras do sistema"} · {timeAgo(e.created_at)}</p>
               <h2>{e.headline}</h2>
