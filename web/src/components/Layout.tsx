@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from
 import { supabase, DEMO } from "../lib/supabase";
 import { useAsync } from "../lib/hooks";
 import { getAlerts, getClients } from "../lib/api";
-import { agentCounts, getThreads } from "../lib/agents";
+import { agentCounts, getThreads, pendingClientIds } from "../lib/agents";
 import { pagesOf, useAccess } from "../lib/role";
 import { timeAgo } from "../lib/format";
 import { AgentAvatar, CREW, Icon, type Agent, type AgentKey, type IconName } from "../lib/crew";
@@ -55,6 +55,7 @@ export function Layout({ email }: { email: string }) {
   const { data: alerts } = useAsync(() => (role === "copy" ? Promise.resolve([]) : getAlerts("open")), [role]);
   const critical = (alerts ?? []).filter((a) => a.severity === "critical").length;
   const { data: counts } = useAsync(() => (role === "copy" ? Promise.resolve({ pending: 0, money: 0 }) : agentCounts()), [role, loc.pathname]);
+  const pendingSet = useAsync(() => (role === "copy" ? Promise.resolve(new Set<string>()) : pendingClientIds()), [role, loc.pathname, loc.search]);
   const badges = { pending: counts?.pending ?? 0, money: counts?.money ?? 0, alerts: critical };
 
   // cliente selecionado (rodapé do menu)
@@ -192,7 +193,7 @@ export function Layout({ email }: { email: string }) {
                   {!query && <button className={!client ? "on" : ""} onClick={() => chooseClient("")}><span className="cl-av all"><Icon name="grid" size={14} /></span>Todos os clientes</button>}
                   {filtered.map((c) => (
                     <button key={c.id} className={c.id === client?.id ? "on" : ""} onClick={() => chooseClient(c.id)}>
-                      <span className="cl-av">{initials(c.name)}</span>{c.name}
+                      <span className="cl-av">{initials(c.name)}</span><span className="pk-name">{c.name}</span>{pendingSet.data?.has(c.id) && <span className="pk-dot" title="Tem decisão esperando no painel" aria-label="tem decisão esperando" />}
                     </button>
                   ))}
                   {!filtered.length && <p className="side-empty">Nenhum cliente com esse nome.</p>}

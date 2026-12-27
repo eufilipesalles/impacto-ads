@@ -1056,3 +1056,5 @@ th { font-weight: 500; }
 .side .side-foot .picker-list button { color: var(--ink); }
 .src-chip { font: 600 10.5px/1 var(--body); padding: 3px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); margin-left: auto; }
 .src-chip.easy { background: var(--ok-bg); color: var(--ok); margin-left: 0; }
+.pk-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pk-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff5a00; box-shadow: 0 0 0 3px rgba(255, 90, 0, 0.18); flex: none; margin-right: 4px; }

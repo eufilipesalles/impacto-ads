@@ -67,6 +67,12 @@ export async function getDecisions(clientId?: string | null): Promise<Decision[]
   if (error) throw new Error(error.message);
   return (data ?? []) as Decision[];
 }
+// clientes com algum cartão esperando decisão (ponto laranja no seletor de clientes)
+export async function pendingClientIds(): Promise<Set<string>> {
+  if (DEMO) return new Set(demoDecisions.filter((d) => d.status === "esperando").map((d) => d.client_id).filter(Boolean) as string[]);
+  const { data } = await supabase.from("decisions").select("client_id").eq("status", "esperando").not("client_id", "is", null);
+  return new Set((data ?? []).map((r) => r.client_id as string));
+}
 export async function decide(id: string, decision: "approve" | "reject") { if (DEMO) { await wait(500); return; } await call({ action: "decide", id, decision }); }
 
 // ---------- criativos da semana ----------
