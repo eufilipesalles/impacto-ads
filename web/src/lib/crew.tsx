@@ -1,6 +1,5 @@
 // A equipe de agentes: nome, papel, cor do painel e avatar de cada um
 import type { ReactNode } from "react";
-import { FILIPE_SVG } from "./filipeAvatar";
 
 export type AgentKey = "theo" | "nina" | "caio";
 export interface NavItem { to: string; label: string; icon: IconName; badge?: "pending" | "money" | "alerts" }
@@ -56,21 +55,9 @@ const LOOK: Record<AgentKey, { bg: string; skin: string; hair: string; shirt: st
 
 export function AgentAvatar({ agent, size = 40, full = false }: { agent: AgentKey; size?: number; full?: boolean }) {
   if (agent === "nina") {
-    if (full) {
-      // de pé, corpo inteiro, sem moldura
-      return <svg width={size} height={size * 1.42} viewBox="22 6 76 162" aria-hidden="true" className="avatar full" dangerouslySetInnerHTML={{ __html: FILIPE_SVG }} />;
-    }
-    // busto dentro do círculo
-    return (
-      <svg width={size} height={size} viewBox="28 8 64 64" aria-hidden="true" className="avatar">
-        <defs>
-          <radialGradient id="fl-bg" cx="50%" cy="35%" r="70%"><stop offset="0" stop-color="#ffe3cf" /><stop offset="1" stop-color="#f6c7a6" /></radialGradient>
-          <clipPath id="fl-clip"><circle cx="60" cy="40" r="32" /></clipPath>
-        </defs>
-        <circle cx="60" cy="40" r="32" fill="url(#fl-bg)" />
-        <g clipPath="url(#fl-clip)" dangerouslySetInnerHTML={{ __html: FILIPE_SVG }} />
-      </svg>
-    );
+    // avatar 3D do Filipe, de terno
+    if (full) return <img src="/agente-filipe.png" alt="" width={Math.round(size * 0.51)} height={size} className="avatar full" draggable={false} />;
+    return <img src="/agente-filipe-busto.png" alt="" width={size} height={size} className="avatar bust" draggable={false} />;
   }
   const k = LOOK[agent];
   return (

@@ -1069,3 +1069,6 @@ th { font-weight: 500; }
 .crew-dots { display: flex; justify-content: center; gap: 5px; margin-top: 8px; }
 .crew-dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(0,0,0,.18); }
 .crew-dots i.on { background: #ff6b00; width: 14px; border-radius: 3px; }
+.avatar.bust { object-fit: cover; background: radial-gradient(circle at 50% 35%, #ffe3cf, #f6c7a6); }
+.crew:has(.avatar.full) { min-height: 156px; }
+img.avatar.full { filter: drop-shadow(0 8px 10px rgba(0,0,0,.18)); }
