@@ -34,7 +34,11 @@ export function ClientsPage() {
   const [busy, setBusy] = useState<null | "saving" | "syncing">(null);
   const [result, setResult] = useState<Result | null>(null);
 
-  const rows = list.data ?? [];
+  const [showFormer, setShowFormer] = useState(false);
+  const all = list.data ?? [];
+  const former = all.filter((r) => !r.active);
+  // ex-clientes (inativos) saem da carteira; ficam guardados e aparecem só sob demanda
+  const rows = showFormer ? all : all.filter((r) => r.active);
   const parsed = form.accounts.split(/[\n,;\s]+/).filter(Boolean);
   const ids = parsed.map(parseAccountId);
   const invalid = parsed.filter((_, i) => !ids[i]);
@@ -86,7 +90,7 @@ export function ClientsPage() {
         <div>
           <p className="eyebrow"><span className="eyebrow-dot" />Carteira da Impacto</p>
           <h1>Clientes</h1>
-          <p className="sub">{rows.length} cadastrados · {rows.filter((r) => r.active).length} ativos</p>
+          <p className="sub">{all.length - former.length} clientes na carteira{former.length ? <> · <button className="link-btn" style={{ marginTop: 0 }} onClick={() => setShowFormer((v) => !v)}>{showFormer ? "esconder ex-clientes" : `ver ${former.length} ex-clientes`}</button></> : null}</p>
         </div>
         {!open && <button className="btn primary" onClick={() => { setOpen(true); setResult(null); }}>Novo cliente</button>}
       </header>
