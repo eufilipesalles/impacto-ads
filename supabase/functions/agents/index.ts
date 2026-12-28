@@ -526,9 +526,77 @@ async function financePayments(sb: SupabaseClient) {
 }
 
 // ---------------- orquestrador ----------------
+
+// ---------------- comandos diretos (funcionam com ou sem IA) ----------------
+const norm = (v: string) => v.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function parseAmount(msg: string): number | null {
+  const m = msg.match(/r\$\s*([\d.]+(?:,\d{1,2})?)/i) ?? msg.match(/(\d[\d.]*(?:,\d{1,2})?)\s*(?:reais|real)\b/i) ?? msg.match(/\b(\d{2,6}(?:,\d{1,2})?)\b/);
+  if (!m) return null;
+  const v = Number(m[1].replace(/\./g, "").replace(",", "."));
+  return v > 0 ? v : null;
+}
+async function findClient(sb: SupabaseClient, msg: string) {
+  const { data } = await sb.from("clients").select("id, name, active");
+  const t = norm(msg);
+  const scored = (data ?? []).map((c) => {
+    const words = norm(String(c.name)).replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter((w) => w.length >= 3 && !["dos", "das", "de", "do", "da"].includes(w));
+    const hit = words.filter((w) => t.includes(w)).length;
+    return { c, score: words.length ? hit / words.length + (hit ? hit * 0.01 : 0) : 0 };
+  }).filter((x) => x.score >= 0.5).sort((a, b) => b.score - a.score);
+  return scored.length ? scored[0].c : null;
+}
+async function tryCommand(sb: SupabaseClient, message: string, clientId: string | null, who: string): Promise<{ reply: string; steps: Json[] } | null> {
+  const t = norm(message);
+  const wantsPix = /\bpix\b|recarga|recarregar|adicionar saldo|colocar saldo|codigo de pagamento|link de pagamento/.test(t);
+  if (!wantsPix) return null;
+  let client = await findClient(sb, message);
+  if (!client && clientId) { const { data } = await sb.from("clients").select("id, name, active").eq("id", clientId).single(); client = data; }
+  const amount = parseAmount(client ? message.replace(new RegExp(String(client.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "ig"), " ") : message);
+  if (!client) {
+    // tenta reconhecer o nome escrito depois de "para/pro cliente"
+    const named = message.match(/(?:cliente|para|pro|pra)\s+(?:o\s+cliente\s+|a\s+)?([A-ZÀ-Ú0-9][^,.!?]{2,40})/);
+    return { reply: `Não encontrei ${named ? `"${named[1].trim()}"` : "esse cliente"} no Impacto Ads, então não tenho conta de anúncios onde gerar o Pix. Ligue a conta do cliente à BM Impacto e peça um novo levantamento; depois disso eu gero o Pix por aqui.`, steps: [{ agent: "Financeiro", did: "Procurei o cliente no cadastro do Impacto Ads e não achei" }] };
+  }
+  const { data: accs } = await sb.from("ad_accounts").select("id, name, funding_display, prepaid_balance, avg_daily_spend, days_left, last_topup_amount").eq("client_id", client.id);
+  const acc = (accs ?? []).find((a) => isPrepaid(a)) ?? null;
+  if (!acc) return { reply: `${client.name} ${accs?.length ? "tem conta pós-paga (cartão ou boleto), então não usa Pix de recarga." : "ainda não tem conta de anúncios no Impacto Ads."}`, steps: [{ agent: "Financeiro", did: "Conferi a forma de pagamento da conta" }] };
+  const value = amount ?? (num(acc.last_topup_amount) || null);
+  if (!value) return { reply: `Qual valor do Pix para ${client.name}? Não achei valor na mensagem nem um depósito anterior para usar.`, steps: [] };
+  if (value < 10) return { reply: `O Meta não aceita recarga abaixo de R$ 10,00. Qual valor para ${client.name}?`, steps: [] };
+  const { data: open } = await sb.from("payment_requests").select("id, status, amount").eq("ad_account_id", acc.id).in("status", ["aguardando_pix", "pix_gerado", "erro"]).maybeSingle();
+  const row = { amount: value, status: "aguardando_pix", pix_code: null, pix_expires_at: null, generated_at: null, error: null,
+    reason: `Pedido do Filipe no chat: Pix de ${money(value)}.`, balance_at: num(acc.prepaid_balance), daily_spend: acc.avg_daily_spend, days_left: acc.days_left };
+  let note = "";
+  if (open) {
+    await sb.from("payment_requests").update(row).eq("id", open.id);
+    note = open.status === "pix_gerado" ? ` Havia um Pix de ${money(num(open.amount))} já gerado; troquei pelo novo valor.` : ` Já havia um pedido aberto de ${money(num(open.amount))}; atualizei para o novo valor.`;
+  } else {
+    const { error } = await sb.from("payment_requests").insert({ ...row, client_id: client.id, ad_account_id: acc.id, created_by: who });
+    if (error) throw new Error(error.message);
+  }
+  return { reply: `Pedido de Pix de ${money(value)} criado para ${client.name} (conta ${acc.name ?? acc.id}, saldo atual ${money(num(acc.prepaid_balance))}).${note} O código é gerado no Gerenciador de Anúncios pelo seu Chrome e aparece na aba Financeiro, pronto para copiar.`,
+    steps: [{ agent: "Financeiro", did: `Abri o pedido de Pix de ${money(value)} para ${client.name}` }] };
+}
+async function openThread(sb: SupabaseClient, clientId: string | null, agentKey: string, message: string, threadId: string | null, who: string) {
+  let thread = threadId;
+  if (!thread) {
+    const { data: t, error } = await sb.from("agent_threads").insert({ client_id: clientId, agent: agentKey, title: message.slice(0, 60), created_by: who }).select("id").single();
+    if (error) throw new Error(error.message);
+    thread = t!.id;
+  } else await sb.from("agent_threads").update({ updated_at: nowIso() }).eq("id", thread);
+  await sb.from("agent_messages").insert({ thread_id: thread, role: "user", content: message });
+  return thread as string;
+}
+
 const AGENT_NAME: Record<string, string> = { theo: "Orquestrador", nina: "Gestor IA", caio: "Financeiro" };
 async function orchestrate(sb: SupabaseClient, clientId: string | null, message: string, threadId: string | null, who: string, agentKey = "theo") {
   if (!AGENT_NAME[agentKey]) agentKey = "theo";
+  const cmd = await tryCommand(sb, message, clientId, who);
+  if (cmd) {
+    const thread = await openThread(sb, clientId, agentKey, message, threadId, who);
+    const { data: msg } = await sb.from("agent_messages").insert({ thread_id: thread, role: "agent", agent: "Financeiro", content: cmd.reply, steps: cmd.steps }).select("*").single();
+    return { thread_id: thread, message: msg, bundle_id: null, by_ai: false };
+  }
   if (!clientId) return chatAll(sb, message, threadId, who, agentKey);
   const ctx = await clientContext(sb, clientId);
   let thread = threadId;
@@ -703,6 +771,11 @@ async function chatAll(sb: SupabaseClient, message: string, threadId: string | n
       const j = parseJson(await claude(`${AI_RULES}\nVocê é ${role} e está olhando a CARTEIRA INTEIRA de clientes da Impacto.`, [{ type: "text", text: `Dados dos últimos 7 dias (${p.period.from} a ${p.period.to}) contra os 7 anteriores, por cliente: ${JSON.stringify(C)}\nDecisões esperando no painel: ${pend}.\n\nPergunta do Filipe: "${message}"\n\nResponda só JSON: {"reply":"resposta direta, com nomes de clientes e números"}` }], 2000));
       reply = String(j.reply ?? ""); byAi = !!reply;
     } catch { /* cai nas regras */ }
+  }
+  const asksSummary = /resumo|carteira|como est|semana|atencao|piora|melhora|custo|saldo|recarga|sem resultado|gastando|visao|panorama|todos/.test(norm(message));
+  if (!byAi && !asksSummary) {
+    reply = `Sem a IA ligada eu ainda não entendo pedidos livres. Por aqui eu já consigo: gerar Pix ("gera um Pix de R$ 250 para a Dotto"), resumir a carteira ("resumo da semana"), apontar quem piorou o custo e quem está sem saldo. Para eu responder qualquer pedido, coloque a ANTHROPIC_API_KEY nos Secrets do Supabase.`;
+    byAi = true;
   }
   if (!byAi) {
     const head = `Carteira com ${C.length} clientes ativos: ${money(total)} investidos nos últimos 7 dias (${totalPrev ? `${total >= totalPrev ? "+" : ""}${Math.round(((total - totalPrev) / totalPrev) * 100)}%` : "sem base"} contra a semana anterior) e ${res} resultados.`;
