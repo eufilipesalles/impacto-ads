@@ -7,9 +7,9 @@ export interface Agent { key: AgentKey; name: string; role: string; home: string
 
 export const CREW: Agent[] = [
   {
-    key: "theo", name: "Theo", role: "Orquestrador", home: "/orquestrador", tint: "#e7edf1", tintDark: "#161c20",
+    key: "theo", name: "Theo", role: "Orquestrador", home: "/orquestrador?agente=theo", tint: "#e7edf1", tintDark: "#161c20",
     nav: [
-      { to: "/orquestrador", label: "Plano da semana", icon: "spark" },
+      { to: "/orquestrador?agente=theo", label: "Plano da semana", icon: "spark" },
       { to: "/estrategia", label: "Estratégia", icon: "target" },
       { to: "/piloto", label: "Piloto automático", icon: "bolt" },
     ],

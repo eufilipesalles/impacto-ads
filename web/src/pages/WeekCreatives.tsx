@@ -35,7 +35,7 @@ function Item({ a, onChange }: { a: WeekCreative; onChange: () => void }) {
 }
 
 export function WeekCreativesPage() {
-  const c = useClientParam();
+  const c = useClientParam(true);
   const [week, setWeek] = useState(mondayOf());
   const items = useAsync(() => (c.id ? getWeekCreatives(c.id, week) : Promise.resolve([])), [c.id, week]);
   const [busy, setBusy] = useState(false);
@@ -51,6 +51,13 @@ export function WeekCreativesPage() {
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
 
+  if (!c.id) return (
+    <>
+      <header className="page-head"><div><p className="eyebrow">Filipe · Criativos da semana · Todos os clientes</p><h1>Criativos da semana</h1>
+        <p className="sub">Os criativos são enviados por cliente. Escolha o cliente no seletor do canto inferior esquerdo para enviar ou analisar as peças da semana.</p></div></header>
+      <div className="card empty-card"><p className="muted">Nenhum cliente escolhido.</p></div>
+    </>
+  );
   return (
     <>
       <header className="page-head">

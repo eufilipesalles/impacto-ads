@@ -526,11 +526,14 @@ async function financePayments(sb: SupabaseClient) {
 }
 
 // ---------------- orquestrador ----------------
-async function orchestrate(sb: SupabaseClient, clientId: string, message: string, threadId: string | null, who: string) {
+const AGENT_NAME: Record<string, string> = { theo: "Orquestrador", nina: "Gestor IA", caio: "Financeiro" };
+async function orchestrate(sb: SupabaseClient, clientId: string | null, message: string, threadId: string | null, who: string, agentKey = "theo") {
+  if (!AGENT_NAME[agentKey]) agentKey = "theo";
+  if (!clientId) return chatAll(sb, message, threadId, who, agentKey);
   const ctx = await clientContext(sb, clientId);
   let thread = threadId;
   if (!thread) {
-    const { data: t, error } = await sb.from("agent_threads").insert({ client_id: clientId, title: message.slice(0, 60), created_by: who }).select("id").single();
+    const { data: t, error } = await sb.from("agent_threads").insert({ client_id: clientId, agent: agentKey, title: message.slice(0, 60), created_by: who }).select("id").single();
     if (error) throw new Error(error.message);
     thread = t!.id;
   } else await sb.from("agent_threads").update({ updated_at: nowIso() }).eq("id", thread);
@@ -554,7 +557,7 @@ async function orchestrate(sb: SupabaseClient, clientId: string, message: string
     try {
       const learnings = await learningsOf(sb, clientId);
       const j = parseJson(await claude(`${AI_RULES}
-Você é o ORQUESTRADOR da conta. Divide o pedido entre os agentes: "Gestor IA" (campanhas, verba, pausas), "Criativos" (criativos da semana), "Atendimento" (mensagem ao cliente no WhatsApp), "Financeiro" (saldo e recarga).
+${agentKey === "nina" ? `Você é o GESTOR DE TRÁFEGO da conta (o agente "Filipe"). Responda sobre campanhas, anúncios, criativos, custo e verba. Itens permitidos: launch_creative, pause_ad, set_budget, note.` : agentKey === "caio" ? `Você é o FINANCEIRO da conta (o agente "Caio"). Responda sobre saldo, ritmo de gasto, dias restantes e recargas. Itens permitidos: finance_topup, client_message (cobrança), note.` : `Você é o ORQUESTRADOR da conta. Divide o pedido entre os agentes: "Gestor IA" (campanhas, verba, pausas), "Criativos" (criativos da semana), "Atendimento" (mensagem ao cliente no WhatsApp), "Financeiro" (saldo e recarga).`}
 Nada é executado sem aprovação: você monta um pacote com itens para o Filipe aprovar.`, [{ type: "text", text: `Cliente: ${ctx.client.name}. Objetivo: ${K.many}. Meta: ${ctx.target ? money(ctx.target) : "sem meta"}. Verba mensal: ${ctx.client.monthly_budget ? money(num(ctx.client.monthly_budget)) : "não definida"}.
 Campanhas ativas: ${JSON.stringify((camps ?? []).map((c) => ({ campaign_id: c.id, nome: c.name, verba_dia: c.daily_budget })))}
 Anúncios ativos (14 dias): ${JSON.stringify(adTable)}
@@ -573,6 +576,27 @@ Itens possíveis: {"type":"launch_creative","asset_id","title","rationale","expe
 Use só IDs que aparecem nos dados. Se o pedido for só uma pergunta, responda sem pacote.` }], 4000));
       reply = String(j.reply ?? ""); steps = (j.steps as Json[]) ?? []; plan = (j.bundle as Json) ?? null; byAi = true;
     } catch (e) { reply = `Não consegui planejar com a IA (${e instanceof Error ? e.message : e}). Montei o pacote com as regras do sistema.`; }
+  }
+  if (!byAi && agentKey === "caio") {
+    const items: Json[] = [];
+    const lines = ctx.accs.map((a) => isPrepaid(a) ? `${a.name ?? a.id}: saldo ${money(num(a.prepaid_balance))}${a.days_left != null ? `, ${a.days_left} dia(s) no ritmo atual` : ""}${a.avg_daily_spend ? ` (gasto médio ${money(num(a.avg_daily_spend))}/dia)` : ""}` : `${a.name ?? a.id}: conta pós-paga`);
+    const { data: reqs } = await sb.from("payment_requests").select("amount, status, pix_code").eq("client_id", clientId).in("status", ["aguardando_pix", "pix_gerado", "erro"]);
+    if (acc.id && isPrepaid(acc) && (acc.finance_status === "sem_saldo" || acc.finance_status === "recarregar") && !(reqs ?? []).length)
+      items.push({ type: "finance_topup", ad_account_id: acc.id, amount: num(acc.last_topup_amount) || null, title: `Recarga de ${acc.last_topup_amount ? money(num(acc.last_topup_amount)) : "saldo"}`, rationale: `Saldo ${money(num(acc.prepaid_balance))}, ${acc.days_left ?? "?"} dias restantes.` });
+    reply = `${lines.join(". ")}.${(reqs ?? []).length ? ` Já existe pedido de recarga aberto (${(reqs ?? []).map((r) => `${money(num(r.amount))}, ${r.status === "pix_gerado" ? "Pix gerado, aguardando pagamento" : r.status === "erro" ? "com erro" : "aguardando o Pix"}`).join("; ")}).` : items.length ? " Montei o pedido de recarga para você aprovar." : " Nenhuma recarga necessária agora."}`;
+    steps.push({ agent: "Financeiro", did: "Conferi saldo, ritmo de gasto e pedidos de recarga" });
+    if (items.length) plan = { title: `Recarga — ${ctx.client.name}`, summary: "", items };
+    byAi = true; // resposta pronta, não cai no plano do orquestrador
+  }
+  if (!byAi && agentKey === "nina") {
+    const items: Json[] = [];
+    const exp = await explain(sb, clientId, 7, false);
+    reply = `${exp.headline}. ${exp.text}`;
+    steps.push({ agent: "Gestor IA", did: "Comparei os últimos 7 dias com a semana anterior" });
+    if (exp.suggestion) items.push(exp.suggestion as Json);
+    for (const a of (assets ?? []).filter((x) => !x.used_at)) items.push({ type: "launch_creative", asset_id: a.id, title: `Subir o criativo "${a.name}"`, rationale: `Criativo da semana ainda fora do ar.`, expected: `${K.many} a custo próximo da média em 3 dias` });
+    if (items.length) plan = { title: `Ajustes de tráfego — ${ctx.client.name}`, summary: exp.headline, items };
+    byAi = true;
   }
   if (!byAi) {
     // sem IA: o orquestrador junta o que cada agente já sabe fazer sozinho
@@ -621,8 +645,75 @@ Use só IDs que aparecem nos dados. Se o pedido for só uma pergunta, responda s
       });
     }
   }
-  const { data: msg } = await sb.from("agent_messages").insert({ thread_id: thread, role: "agent", agent: "Orquestrador", content: reply || "Pronto.", steps, bundle_id: bundleId }).select("*").single();
+  const { data: msg } = await sb.from("agent_messages").insert({ thread_id: thread, role: "agent", agent: AGENT_NAME[agentKey], content: reply || "Pronto.", steps, bundle_id: bundleId }).select("*").single();
   return { thread_id: thread, message: msg, bundle_id: bundleId, by_ai: byAi };
+}
+
+// ---------------- carteira inteira (todos os clientes) ----------------
+async function portfolio(sb: SupabaseClient) {
+  const d7 = brDate(-7), d1 = brDate(-1), p14 = brDate(-14), p8 = brDate(-8);
+  const [{ data: clients }, { data: accs }, { data: rows }, { data: dec }, { data: reqs }] = await Promise.all([
+    sb.from("clients").select("id, name").eq("active", true),
+    sb.from("ad_accounts").select("id, client_id, name, prepaid_balance, funding_display, days_left, finance_status, avg_daily_spend"),
+    sb.from("insights_daily").select("ad_account_id, date, spend, conversations, leads, purchases, link_clicks").eq("level", "account").gte("date", p14).lte("date", d1),
+    sb.from("decisions").select("client_id, ext_client").eq("status", "esperando"),
+    sb.from("payment_requests").select("client_id, amount, status").in("status", ["aguardando_pix", "pix_gerado", "erro"]),
+  ]);
+  const accBy = new Map<string, Json[]>();
+  for (const a of accs ?? []) { const l = accBy.get(a.client_id as string) ?? []; l.push(a); accBy.set(a.client_id as string, l); }
+  const out = (clients ?? []).map((c) => {
+    const ids = new Set((accBy.get(c.id as string) ?? []).map((a) => a.id as string));
+    const sum = (from: string, to: string) => (rows ?? []).filter((r) => ids.has(r.ad_account_id as string) && r.date >= from && r.date <= to)
+      .reduce((t, r) => ({ spend: t.spend + num(r.spend), res: t.res + num(r.conversations) + num(r.leads) + num(r.purchases) }), { spend: 0, res: 0 });
+    const cur = sum(d7, d1), prev = sum(p14, p8);
+    const cpr = cur.res ? cur.spend / cur.res : null, prevCpr = prev.res ? prev.spend / prev.res : null;
+    const fin = (accBy.get(c.id as string) ?? []).map((a) => a.finance_status as string).find((f) => f === "sem_saldo" || f === "recarregar" || f === "atencao") ?? null;
+    const bal = (accBy.get(c.id as string) ?? []).reduce((t, a) => t + num(a.prepaid_balance), 0);
+    return { id: c.id, name: c.name, spend7: Math.round(cur.spend * 100) / 100, spendPrev: Math.round(prev.spend * 100) / 100, results7: cur.res, resultsPrev: prev.res,
+      cpr: cpr != null ? Math.round(cpr * 100) / 100 : null, cprPrev: prevCpr != null ? Math.round(prevCpr * 100) / 100 : null,
+      cprChange: cpr != null && prevCpr ? Math.round(((cpr - prevCpr) / prevCpr) * 100) : null, finance: fin, balance: Math.round(bal * 100) / 100,
+      pending: (dec ?? []).filter((x) => x.client_id === c.id).length, topups: (reqs ?? []).filter((r) => r.client_id === c.id).map((r) => ({ amount: num(r.amount), status: r.status })) };
+  }).sort((a, b) => b.spend7 - a.spend7);
+  const outside = (dec ?? []).filter((x) => !x.client_id).length;
+  return { clients: out, pending_outside: outside, period: { from: d7, to: d1 } };
+}
+
+async function chatAll(sb: SupabaseClient, message: string, threadId: string | null, who: string, agentKey: string) {
+  let thread = threadId;
+  if (!thread) {
+    const { data: t, error } = await sb.from("agent_threads").insert({ client_id: null, agent: agentKey, title: message.slice(0, 60), created_by: who }).select("id").single();
+    if (error) throw new Error(error.message);
+    thread = t!.id;
+  } else await sb.from("agent_threads").update({ updated_at: nowIso() }).eq("id", thread);
+  await sb.from("agent_messages").insert({ thread_id: thread, role: "user", content: message });
+  const p = await portfolio(sb);
+  const C = p.clients;
+  const total = C.reduce((t, c) => t + c.spend7, 0), totalPrev = C.reduce((t, c) => t + c.spendPrev, 0);
+  const res = C.reduce((t, c) => t + c.results7, 0);
+  const pend = C.reduce((t, c) => t + c.pending, 0) + p.pending_outside;
+  const noBal = C.filter((c) => c.finance === "sem_saldo"), low = C.filter((c) => c.finance === "recarregar" || c.finance === "atencao");
+  const worse = C.filter((c) => (c.cprChange ?? 0) >= 15 && c.spend7 >= 30).sort((a, b) => (b.cprChange ?? 0) - (a.cprChange ?? 0)).slice(0, 5);
+  const better = C.filter((c) => (c.cprChange ?? 0) <= -15 && c.spend7 >= 30).sort((a, b) => (a.cprChange ?? 0) - (b.cprChange ?? 0)).slice(0, 5);
+  const noRes = C.filter((c) => c.spend7 >= 50 && !c.results7).slice(0, 5);
+  const names = (l: typeof C, f: (c: (typeof C)[number]) => string) => l.map(f).join("; ");
+  let reply = "", byAi = false;
+  if (ANTHROPIC_KEY) {
+    try {
+      const role = agentKey === "nina" ? "o GESTOR DE TRÁFEGO (agente Filipe)" : agentKey === "caio" ? "o FINANCEIRO (agente Caio)" : "o ORQUESTRADOR (agente Theo)";
+      const j = parseJson(await claude(`${AI_RULES}\nVocê é ${role} e está olhando a CARTEIRA INTEIRA de clientes da Impacto.`, [{ type: "text", text: `Dados dos últimos 7 dias (${p.period.from} a ${p.period.to}) contra os 7 anteriores, por cliente: ${JSON.stringify(C)}\nDecisões esperando no painel: ${pend}.\n\nPergunta do Filipe: "${message}"\n\nResponda só JSON: {"reply":"resposta direta, com nomes de clientes e números"}` }], 2000));
+      reply = String(j.reply ?? ""); byAi = !!reply;
+    } catch { /* cai nas regras */ }
+  }
+  if (!byAi) {
+    const head = `Carteira com ${C.length} clientes ativos: ${money(total)} investidos nos últimos 7 dias (${totalPrev ? `${total >= totalPrev ? "+" : ""}${Math.round(((total - totalPrev) / totalPrev) * 100)}%` : "sem base"} contra a semana anterior) e ${res} resultados.`;
+    if (agentKey === "caio") reply = `${noBal.length ? `Sem saldo: ${names(noBal, (c) => c.name)}.` : "Nenhuma conta sem saldo."} ${low.length ? `Saldo acabando: ${names(low, (c) => `${c.name} (${money(c.balance)})`)}.` : ""} ${C.filter((c) => c.topups.length).length ? `Recargas em aberto: ${names(C.filter((c) => c.topups.length), (c) => `${c.name} ${c.topups.map((t) => `${money(t.amount)}${t.status === "pix_gerado" ? " com Pix gerado" : ""}`).join(", ")}`)}.` : ""}`.replace(/\s+/g, " ").trim();
+    else if (agentKey === "nina") reply = `${head} ${worse.length ? `Custo por resultado subiu em: ${names(worse, (c) => `${c.name} (+${c.cprChange}%, ${money(c.cpr ?? 0)})`)}.` : "Nenhum cliente com alta forte de custo."} ${better.length ? `Melhoraram: ${names(better, (c) => `${c.name} (${c.cprChange}%)`)}.` : ""} ${noRes.length ? `Gastando sem resultado registrado: ${names(noRes, (c) => `${c.name} (${money(c.spend7)})`)}.` : ""}`.replace(/\s+/g, " ").trim();
+    else reply = `${head} ${pend} decisão(ões) esperando no painel. ${noBal.length ? `Sem saldo: ${names(noBal, (c) => c.name)}.` : ""} ${worse.length ? `Atenção ao custo em ${names(worse.slice(0, 3), (c) => `${c.name} (+${c.cprChange}%)`)}.` : ""}`.replace(/\s+/g, " ").trim();
+    if (!ANTHROPIC_KEY) reply += " (IA desligada: resposta pelas regras do sistema.)";
+  }
+  const steps = [{ agent: AGENT_NAME[agentKey], did: `Li os números de ${C.length} clientes (últimos 7 dias contra os 7 anteriores), saldos e decisões abertas` }];
+  const { data: msg } = await sb.from("agent_messages").insert({ thread_id: thread, role: "agent", agent: AGENT_NAME[agentKey], content: reply, steps }).select("*").single();
+  return { thread_id: thread, message: msg, bundle_id: null, by_ai: byAi };
 }
 
 // ---------------- handler ----------------
@@ -664,8 +755,9 @@ Deno.serve(async (req) => {
       case "suggest": return reply(await suggest(sb, String(body.explanation_id)));
       case "orchestrate": {
         if (!String(body.message ?? "").trim()) return reply({ error: "Escreva o pedido." }, 400);
-        return reply(await orchestrate(sb, String(body.client_id), String(body.message), (body.thread_id as string) ?? null, who));
+        return reply(await orchestrate(sb, body.client_id ? String(body.client_id) : null, String(body.message), (body.thread_id as string) ?? null, who, String(body.agent ?? "theo")));
       }
+      case "portfolio": return reply(await portfolio(sb));
       case "bundle_decide": {
         let q = sb.from("decisions").select("id").eq("bundle_id", body.bundle_id).eq("status", "esperando");
         if (Array.isArray(body.ids) && body.ids.length) q = q.in("id", body.ids as string[]);

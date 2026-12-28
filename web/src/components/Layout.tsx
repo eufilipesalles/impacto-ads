@@ -67,8 +67,9 @@ export function Layout({ email }: { email: string }) {
   useEffect(() => { if (routeClient) storeClient(routeClient); }, [routeClient]);
 
   // links levam junto o modo demonstração e o cliente escolhido
-  const href = (path: string) => {
-    const p = new URLSearchParams();
+  const href = (full: string) => {
+    const [path, qs] = full.split("?");
+    const p = new URLSearchParams(qs ?? "");
     if (DEMO) p.set("demo", "");
     if (client) p.set("cliente", client.id);
     const s = p.toString().replace("demo=", "demo");
@@ -76,7 +77,8 @@ export function Layout({ email }: { email: string }) {
   };
 
   // agente ativo: pela rota; fora das telas de agente, o último usado
-  const byRoute = CREW.find((a) => a.routes.some((r) => loc.pathname === r || loc.pathname.startsWith(r + "/")));
+  const chatAgent = loc.pathname === "/orquestrador" ? CREW.find((a) => a.key === (sp.get("agente") ?? "theo")) : undefined;
+  const byRoute = chatAgent ?? CREW.find((a) => a.routes.some((r) => loc.pathname === r || loc.pathname.startsWith(r + "/")));
   const [lastAgent, setLastAgent] = useState<AgentKey>(() => { try { return (localStorage.getItem(AGENT_KEY) as AgentKey) || "nina"; } catch { return "nina"; } });
   const agent: Agent = byRoute ?? CREW.find((a) => a.key === lastAgent) ?? CREW[1];
   useEffect(() => { if (byRoute) { setLastAgent(byRoute.key); try { localStorage.setItem(AGENT_KEY, byRoute.key); } catch { /* */ } } }, [byRoute]);
@@ -89,7 +91,7 @@ export function Layout({ email }: { email: string }) {
   // conversas do cliente (Theo)
   const [tick, setTick] = useState(0);
   useEffect(() => { const f = () => setTick((t) => t + 1); window.addEventListener("threads-changed", f); return () => window.removeEventListener("threads-changed", f); }, []);
-  const threads = useAsync(() => (client && role !== "copy" ? getThreads(client.id) : Promise.resolve([])), [client?.id, tick, role]);
+  const threads = useAsync(() => (role !== "copy" ? getThreads(client?.id ?? null, agent.key) : Promise.resolve([])), [client?.id, tick, role, agent.key]);
   const thread = sp.get("conversa");
 
   const [moreOpen, setMoreOpen] = useState(false);
@@ -101,7 +103,7 @@ export function Layout({ email }: { email: string }) {
   function chooseClient(id: string) {
     storeClient(id);
     setPickOpen(false); setQuery("");
-    if (routeClient) { if (id) nav(`/cliente/${id}${DEMO ? "?demo" : ""}`); return; }
+    if (routeClient) { nav(id ? `/cliente/${id}${DEMO ? "?demo" : ""}` : `/clientes${DEMO ? "?demo" : ""}`); return; }
     const next = new URLSearchParams(sp);
     if (id) next.set("cliente", id); else next.delete("cliente");
     next.delete("conversa");
@@ -110,7 +112,12 @@ export function Layout({ email }: { email: string }) {
 
   const allowed = role === "copy" ? pagesOf(access) : null;
   const can = (to: string) => !allowed || allowed.includes(to.split(/[/?]/)[1]);
-  const isOn = (to: string, end?: boolean) => (end ? loc.pathname === to : loc.pathname === to || loc.pathname.startsWith(to + "/"));
+  const isOn = (full: string, end?: boolean) => {
+    const [to, qs] = full.split("?");
+    const want = new URLSearchParams(qs ?? "").get("agente");
+    if (want && (sp.get("agente") ?? "theo") !== want) return false;
+    return end ? loc.pathname === to : loc.pathname === to || loc.pathname.startsWith(to + "/");
+  };
   const member = useAsync(async () => {
     if (DEMO || !email.includes("@")) return null;
     const { data } = await supabase.from("team_members").select("name").eq("email", email).maybeSingle();
@@ -127,7 +134,7 @@ export function Layout({ email }: { email: string }) {
       <aside className="side">
         <div className="side-top">
           <Link to={href("/")} className="brand" aria-label="Impacto Ads, início"><BrandMark /><span className="brand-name">Impacto <span>Ads</span></span></Link>
-          {can("/orquestrador") && <Link className="icon-btn ghost" to={href("/orquestrador")} title="Nova conversa com o Theo" aria-label="Nova conversa"><Icon name="plus" /></Link>}
+          {can("/orquestrador") && <Link className="icon-btn ghost" to={href(`/orquestrador?agente=${agent.key}`)} title={`Nova conversa com ${agent.name}`} aria-label="Nova conversa"><Icon name="plus" /></Link>}
         </div>
 
         <div className="tools">
@@ -168,7 +175,7 @@ export function Layout({ email }: { email: string }) {
             <div className="crew-dots" aria-hidden="true">{CREW.map((a) => <i key={a.key} className={a.key === agent.key ? "on" : ""} />)}</div>
             <div className="crew-name">{agent.name}</div>
             <div className="crew-role">{agent.role}</div>
-            <Link className="talk" to={href("/orquestrador")}><Icon name="chat" size={15} /> Conversar</Link>
+            <Link className="talk" to={href(`/orquestrador?agente=${agent.key}`)}><Icon name="chat" size={15} /> Conversar com {agent.name}</Link>
           </>
         )}
 
@@ -185,11 +192,11 @@ export function Layout({ email }: { email: string }) {
           <div className="convs">
             <p className="side-label">Conversas</p>
             {(threads.data ?? []).slice(0, 6).map((t) => (
-              <Link key={t.id} to={`${href("/orquestrador")}${href("/orquestrador").includes("?") ? "&" : "?"}conversa=${t.id}`} className={`conv ${thread === t.id && isOn("/orquestrador") ? "on" : ""}`}>
+              <Link key={t.id} to={href(`/orquestrador?agente=${agent.key}&conversa=${t.id}`)} className={`conv ${thread === t.id && isOn("/orquestrador") ? "on" : ""}`}>
                 <span className="conv-dot" /><span className="conv-title">{t.title}</span><span className="conv-time">{timeAgo(t.updated_at)}</span>
               </Link>
             ))}
-            {!(threads.data ?? []).length && <p className="side-empty">{client ? "Nenhuma conversa ainda." : "Escolha um cliente."}</p>}
+            {!(threads.data ?? []).length && <p className="side-empty">Nenhuma conversa {client ? "com este cliente" : "sobre todos os clientes"} ainda.</p>}
           </div>
         )}
 

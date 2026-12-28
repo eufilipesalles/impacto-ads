@@ -24,7 +24,7 @@ export interface Explanation {
     ads: AdLine[];
   };
 }
-export interface Thread { id: string; client_id: string; title: string; created_at: string; updated_at: string }
+export interface Thread { id: string; client_id: string | null; agent?: string; title: string; created_at: string; updated_at: string }
 export interface AgentMessage { id: string; thread_id: string; role: "user" | "agent"; agent: string | null; content: string; steps: { agent: string; did: string }[] | null; bundle_id: string | null; created_at: string }
 export interface Bundle { id: string; client_id: string; title: string; summary: string | null; status: string; created_at: string; items: Decision[] }
 export interface FinanceAccount {
@@ -103,9 +103,11 @@ export async function explainNow(clientId: string, days = 7): Promise<Explanatio
 export async function suggestionToBoard(explanationId: string) { if (DEMO) return; await call({ action: "suggest", explanation_id: explanationId }); }
 
 // ---------- orquestrador ----------
-export async function getThreads(clientId: string): Promise<Thread[]> {
+export async function getThreads(clientId: string | null, agent = "theo"): Promise<Thread[]> {
   if (DEMO) return [];
-  const { data, error } = await supabase.from("agent_threads").select("*").eq("client_id", clientId).order("updated_at", { ascending: false }).limit(30);
+  let q = supabase.from("agent_threads").select("*").eq("agent", agent);
+  q = clientId ? q.eq("client_id", clientId) : q.is("client_id", null);
+  const { data, error } = await q.order("updated_at", { ascending: false }).limit(30);
   if (error) throw new Error(error.message);
   return (data ?? []) as Thread[];
 }
@@ -121,10 +123,16 @@ export async function getMessages(threadId: string): Promise<{ messages: AgentMe
   const bundles = (bs ?? []).map((b) => ({ ...b, items: (items ?? []).filter((i) => i.bundle_id === b.id) })) as Bundle[];
   return { messages: (msgs ?? []) as AgentMessage[], bundles };
 }
-export async function orchestrate(clientId: string, message: string, threadId?: string | null): Promise<{ thread_id: string; bundle_id: string | null; by_ai: boolean }> {
-  return call({ action: "orchestrate", client_id: clientId, message, thread_id: threadId ?? null });
+export async function orchestrate(clientId: string | null, message: string, threadId?: string | null, agent = "theo"): Promise<{ thread_id: string; bundle_id: string | null; by_ai: boolean }> {
+  return call({ action: "orchestrate", client_id: clientId || null, message, thread_id: threadId ?? null, agent });
 }
 export async function decideBundle(bundleId: string, decision: "approve" | "reject", ids?: string[]) { return call({ action: "bundle_decide", bundle_id: bundleId, decision, ids }); }
+
+export interface PortfolioRow { id: string; name: string; spend7: number; spendPrev: number; results7: number; resultsPrev: number; cpr: number | null; cprPrev: number | null; cprChange: number | null; finance: string | null; balance: number; pending: number }
+export async function getPortfolio(): Promise<{ clients: PortfolioRow[]; pending_outside: number; period: { from: string; to: string } }> {
+  if (DEMO) return { clients: [], pending_outside: 0, period: { from: "", to: "" } };
+  return call({ action: "portfolio" });
+}
 
 // ---------- financeiro ----------
 export async function getFinance(): Promise<{ accounts: FinanceAccount[]; requests: PaymentRequest[] }> {

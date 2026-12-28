@@ -1,7 +1,7 @@
 // Gestor IA: o que mudou na semana, por quê, e o que fazer
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { aiStatus, explainNow, getExplanation, suggestionToBoard } from "../lib/agents";
+import { aiStatus, explainNow, getExplanation, getPortfolio, suggestionToBoard } from "../lib/agents";
 import { useAsync } from "../lib/hooks";
 import { count, money, timeAgo } from "../lib/format";
 import { ClientPicker, useClientParam } from "../components/ClientPicker";
@@ -18,7 +18,7 @@ function Delta({ now, prev, lowerIsBetter }: { now: number | null; prev: number 
 }
 
 export function GestorPage() {
-  const c = useClientParam();
+  const c = useClientParam(true);
   const exp = useAsync(() => (c.id ? getExplanation(c.id) : Promise.resolve(null)), [c.id]);
   const ai = useAsync(aiStatus, []);
   const [busy, setBusy] = useState(false);
@@ -33,6 +33,7 @@ export function GestorPage() {
   }
   const t = e?.data.totals;
   const L = e?.data.label;
+  if (!c.id) return <PortfolioView />;
 
   return (
     <>
@@ -107,6 +108,47 @@ export function GestorPage() {
             </div>
           </section>
         </>
+      )}
+    </>
+  );
+}
+
+// Todos os clientes: a carteira inteira numa tabela, do maior investimento para o menor
+function PortfolioView() {
+  const p = useAsync(getPortfolio, []);
+  const rows = p.data?.clients ?? [];
+  const q = DEMO ? "&demo" : "";
+  const fin: Record<string, string> = { sem_saldo: "Sem saldo", recarregar: "Recarregar", atencao: "Atenção" };
+  return (
+    <>
+      <header className="page-head">
+        <div>
+          <p className="eyebrow">Filipe · Gestor de tráfego · Todos os clientes</p>
+          <h1>Métricas da carteira</h1>
+          <p className="sub">Últimos 7 dias contra os 7 anteriores, por cliente. Clique num cliente para ver o porquê de cada número.</p>
+        </div>
+      </header>
+      {p.loading && <p className="muted">Carregando a carteira…</p>}
+      {p.error && <p className="err-text">{String(p.error)}</p>}
+      {!!rows.length && (
+        <div className="card table-wrap">
+          <table className="table">
+            <thead><tr><th>Cliente</th><th className="num">Investido</th><th className="num">Resultados</th><th className="num">Custo por resultado</th><th className="num">Variação</th><th>Saldo</th><th className="num">Decisões</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td><Link to={`/gestor?cliente=${r.id}${q}`}>{r.name}</Link></td>
+                  <td className="num">{money(r.spend7)}</td>
+                  <td className="num">{r.results7 || "—"}</td>
+                  <td className="num">{r.cpr != null ? money(r.cpr) : "—"}</td>
+                  <td className="num">{r.cprChange == null ? <span className="muted">—</span> : <span className={`delta ${r.cprChange <= 0 ? "good" : "bad"}`}>{r.cprChange > 0 ? "▲" : "▼"} {Math.abs(r.cprChange)}%</span>}</td>
+                  <td>{r.finance ? <span className={`status-tag ${r.finance === "sem_saldo" ? "bad" : "warn"}`}>{fin[r.finance] ?? r.finance}</span> : <span className="muted">ok</span>}</td>
+                  <td className="num">{r.pending ? <Link to={`/decisoes?cliente=${r.id}${q}`} className="count">{r.pending}</Link> : <span className="muted">0</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </>
   );
