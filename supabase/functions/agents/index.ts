@@ -518,7 +518,6 @@ async function financePayments(sb: SupabaseClient) {
     // saldo subiu pelo menos metade do valor do Pix desde o pedido → pago
     if (a && num(a.prepaid_balance) >= num(r.balance_at) + 0.5 * num(r.amount)) {
       await sb.from("payment_requests").update({ status: "pago", paid_at: nowIso() }).eq("id", r.id);
-      await sb.from("ad_accounts").update({ last_topup_amount: r.amount, last_topup_at: nowIso() }).eq("id", r.ad_account_id);
       paid++;
     }
   }
@@ -547,6 +546,23 @@ async function findClient(sb: SupabaseClient, msg: string) {
 }
 async function tryCommand(sb: SupabaseClient, message: string, clientId: string | null, who: string): Promise<{ reply: string; steps: Json[] } | null> {
   const t = norm(message);
+  // último depósito do cliente (o que ele colocou na conta), não a cobrança do Meta
+  if (/deposit|depositou|ultimo pix pago|ultima recarga|quanto (o cliente )?(colocou|pagou)/.test(t) && !/\b(gera|gere|gerar|crie|criar|faz|faca|manda)\b/.test(t)) {
+    const c1 = (await findClient(sb, message)) ?? (clientId ? (await sb.from("clients").select("id, name, active").eq("id", clientId).single()).data : null);
+    const fmt = (d: string) => new Date(d).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    if (c1) {
+      const { data: deps } = await sb.from("deposits").select("amount, method, deposited_at, ad_account_id").eq("client_id", c1.id).order("deposited_at", { ascending: false }).limit(5);
+      if (!deps?.length) return { reply: `Não encontrei depósito de ${c1.name} nos últimos 120 dias no Meta.`, steps: [{ agent: "Financeiro", did: "Li os depósitos da conta (eventos \"Quantia adicionada ao saldo\")" }] };
+      const [l, ...rest] = deps;
+      return { reply: `Último depósito de ${c1.name}: ${money(num(l.amount))}${l.method ? ` via ${l.method}` : ""} em ${fmt(l.deposited_at)}.${rest.length ? ` Antes: ${rest.map((d) => `${money(num(d.amount))} em ${fmt(d.deposited_at)}`).join("; ")}.` : ""} Esse é o valor que eu uso no próximo Pix.`, steps: [{ agent: "Financeiro", did: "Li os depósitos que o cliente fez (não as cobranças do Meta)" }] };
+    }
+    const { data: deps } = await sb.from("deposits").select("client_id, amount, method, deposited_at").order("deposited_at", { ascending: false }).limit(1000);
+    const { data: cl } = await sb.from("clients").select("id, name").eq("active", true);
+    const seen = new Map<string, Json>();
+    for (const d of deps ?? []) if (d.client_id && !seen.has(d.client_id as string)) seen.set(d.client_id as string, d);
+    const lines = (cl ?? []).filter((c) => seen.has(c.id as string)).map((c) => { const d = seen.get(c.id as string)!; return `${c.name} ${money(num(d.amount))} em ${fmt(String(d.deposited_at))}`; });
+    return { reply: lines.length ? `Último depósito de cada cliente: ${lines.join("; ")}.` : "Ainda não há depósitos registrados.", steps: [{ agent: "Financeiro", did: `Li os depósitos de ${lines.length} clientes` }] };
+  }
   const wantsPix = /\bpix\b|recarga|recarregar|adicionar saldo|colocar saldo|codigo de pagamento|link de pagamento/.test(t);
   if (!wantsPix) return null;
   let client = await findClient(sb, message);
@@ -557,7 +573,7 @@ async function tryCommand(sb: SupabaseClient, message: string, clientId: string 
     const named = message.match(/(?:cliente|para|pro|pra)\s+(?:o\s+cliente\s+|a\s+)?([A-ZÀ-Ú0-9][^,.!?]{2,40})/);
     return { reply: `Não encontrei ${named ? `"${named[1].trim()}"` : "esse cliente"} no Impacto Ads, então não tenho conta de anúncios onde gerar o Pix. Ligue a conta do cliente à BM Impacto e peça um novo levantamento; depois disso eu gero o Pix por aqui.`, steps: [{ agent: "Financeiro", did: "Procurei o cliente no cadastro do Impacto Ads e não achei" }] };
   }
-  const { data: accs } = await sb.from("ad_accounts").select("id, name, funding_display, prepaid_balance, avg_daily_spend, days_left, last_topup_amount").eq("client_id", client.id);
+  const { data: accs } = await sb.from("ad_accounts").select("id, name, funding_display, prepaid_balance, avg_daily_spend, days_left, last_topup_amount, last_topup_at").eq("client_id", client.id);
   const acc = (accs ?? []).find((a) => isPrepaid(a)) ?? null;
   if (!acc) return { reply: `${client.name} ${accs?.length ? "tem conta pós-paga (cartão ou boleto), então não usa Pix de recarga." : "ainda não tem conta de anúncios no Impacto Ads."}`, steps: [{ agent: "Financeiro", did: "Conferi a forma de pagamento da conta" }] };
   const value = amount ?? (num(acc.last_topup_amount) || null);
@@ -574,7 +590,8 @@ async function tryCommand(sb: SupabaseClient, message: string, clientId: string 
     const { error } = await sb.from("payment_requests").insert({ ...row, client_id: client.id, ad_account_id: acc.id, created_by: who });
     if (error) throw new Error(error.message);
   }
-  return { reply: `Pedido de Pix de ${money(value)} criado para ${client.name} (conta ${acc.name ?? acc.id}, saldo atual ${money(num(acc.prepaid_balance))}).${note} O código é gerado no Gerenciador de Anúncios pelo seu Chrome e aparece na aba Financeiro, pronto para copiar.`,
+  const lastDep = amount ? "" : ` Valor do último depósito do cliente${acc.last_topup_at ? ` (${new Date(String(acc.last_topup_at)).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })})` : ""}.`;
+  return { reply: `Pedido de Pix de ${money(value)} criado para ${client.name} (conta ${acc.name ?? acc.id}, saldo atual ${money(num(acc.prepaid_balance))}).${lastDep}${note} O código é gerado no Gerenciador de Anúncios pelo seu Chrome e aparece na aba Financeiro, pronto para copiar.`,
     steps: [{ agent: "Financeiro", did: `Abri o pedido de Pix de ${money(value)} para ${client.name}` }] };
 }
 async function openThread(sb: SupabaseClient, clientId: string | null, agentKey: string, message: string, threadId: string | null, who: string) {

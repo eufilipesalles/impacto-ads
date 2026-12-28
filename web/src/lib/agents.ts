@@ -30,7 +30,7 @@ export interface Bundle { id: string; client_id: string; title: string; summary:
 export interface FinanceAccount {
   id: string; name: string | null; client_id: string; client_name: string; funding_display: string | null; prepaid_balance: number | null;
   avg_daily_spend: number | null; days_left: number | null; finance_status: string | null; finance_checked_at: string | null;
-  last_topup_amount: number | null; balance_updated_at: string | null;
+  last_topup_amount: number | null; last_topup_at?: string | null; last_deposit_method?: string | null; balance_updated_at: string | null;
 }
 export interface PaymentRequest {
   id: string; client_id: string; ad_account_id: string; amount: number; reason: string | null; balance_at: number | null; daily_spend: number | null;
@@ -138,7 +138,7 @@ export async function getPortfolio(): Promise<{ clients: PortfolioRow[]; pending
 export async function getFinance(): Promise<{ accounts: FinanceAccount[]; requests: PaymentRequest[] }> {
   if (DEMO) return demoFinance;
   const [{ data: accs, error }, { data: reqs, error: e2 }] = await Promise.all([
-    supabase.from("ad_accounts").select("id, name, client_id, funding_display, prepaid_balance, avg_daily_spend, days_left, finance_status, finance_checked_at, last_topup_amount, balance_updated_at, clients!inner(name, active)").eq("clients.active", true),
+    supabase.from("ad_accounts").select("id, name, client_id, funding_display, prepaid_balance, avg_daily_spend, days_left, finance_status, finance_checked_at, last_topup_amount, last_topup_at, last_deposit_method, balance_updated_at, clients!inner(name, active)").eq("clients.active", true),
     supabase.from("payment_requests").select("*").order("created_at", { ascending: false }).limit(300),
   ]);
   if (error || e2) throw new Error((error ?? e2)!.message);
@@ -148,7 +148,7 @@ export async function getFinance(): Promise<{ accounts: FinanceAccount[]; reques
 export async function getClientFinance(clientId: string): Promise<{ accounts: FinanceAccount[]; requests: PaymentRequest[] }> {
   if (DEMO) return { accounts: demoFinance.accounts.slice(0, 1), requests: demoFinance.requests.slice(0, 1) };
   const [{ data: accs }, { data: reqs }] = await Promise.all([
-    supabase.from("ad_accounts").select("id, name, client_id, funding_display, prepaid_balance, avg_daily_spend, days_left, finance_status, finance_checked_at, last_topup_amount, balance_updated_at").eq("client_id", clientId),
+    supabase.from("ad_accounts").select("id, name, client_id, funding_display, prepaid_balance, avg_daily_spend, days_left, finance_status, finance_checked_at, last_topup_amount, last_topup_at, last_deposit_method, balance_updated_at").eq("client_id", clientId),
     supabase.from("payment_requests").select("*").eq("client_id", clientId).order("created_at", { ascending: false }).limit(10),
   ]);
   return { accounts: (accs ?? []).map((a) => ({ ...a, client_name: "" })) as FinanceAccount[], requests: (reqs ?? []) as PaymentRequest[] };

@@ -23,7 +23,7 @@ export function FinanceStrip({ clientId }: { clientId: string }) {
               <span className={`verdict-tag ${st.cls}`}>{st.t}</span>
               <b className="num">{a.prepaid_balance === null ? a.funding_display ?? "—" : money(a.prepaid_balance)}</b>
               {a.days_left !== null && <span className="muted">dura ~{String(a.days_left).replace(".", ",")} dias no ritmo de {money(a.avg_daily_spend)}/dia</span>}
-              {a.last_topup_amount && <span className="muted">· último depósito {money(a.last_topup_amount)}</span>}
+              {a.last_topup_amount && <span className="muted">· último depósito {money(a.last_topup_amount)}{a.last_topup_at ? ` em ${new Date(a.last_topup_at).toLocaleDateString("pt-BR")}` : ""}</span>}
             </div>
           </div>
         );

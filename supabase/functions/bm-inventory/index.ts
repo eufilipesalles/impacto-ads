@@ -103,6 +103,37 @@ async function inventory(sb: SupabaseClient, bmHint?: string) {
   return { user: me, impacto: bm, partners_seen: agencies, accounts, requests: reqs ?? [], errors, at: new Date().toISOString() };
 }
 
+
+// ---------- depósitos do cliente (evento "Quantia adicionada ao saldo"), não as cobranças do Meta ----------
+async function syncDeposits(sb: SupabaseClient, only: string[] | null, days: number) {
+  let q = sb.from("ad_accounts").select("id, client_id, funding_display");
+  if (only?.length) q = q.in("id", only);
+  const { data: accs } = await q;
+  const since = String(Math.floor(Date.now() / 1000) - days * 86400);
+  const errors: string[] = []; let found = 0, paid = 0;
+  for (const a of accs ?? []) {
+    let evs: Json[] = [];
+    try { evs = (await all(`${a.id}/activities`, { fields: "event_type,event_time,extra_data", since })).filter((e) => e.event_type === "funding_event_successful"); }
+    catch (e) { errors.push(`${a.id}: ${e instanceof Error ? e.message : e}`); continue; }
+    const rows = evs.map((e) => {
+      let x: Json = {}; try { x = JSON.parse(String(e.extra_data ?? "{}")); } catch { /* */ }
+      return { ad_account_id: a.id, client_id: a.client_id, amount: Number(x.amount ?? 0) / 100, method: String(x.network_id ?? "") || null, deposited_at: String(e.event_time) };
+    }).filter((r) => r.amount > 0);
+    if (!rows.length) continue;
+    found += rows.length;
+    await sb.from("deposits").upsert(rows, { onConflict: "ad_account_id,deposited_at,amount", ignoreDuplicates: true });
+    const last = rows.sort((x, y) => y.deposited_at.localeCompare(x.deposited_at))[0];
+    await sb.from("ad_accounts").update({ last_topup_amount: last.amount, last_topup_at: last.deposited_at, last_deposit_method: last.method }).eq("id", a.id);
+    // Pix gerado e depositado depois: marca o pedido como pago
+    const { data: open } = await sb.from("payment_requests").select("id, amount, generated_at, created_at").eq("ad_account_id", a.id).in("status", ["pix_gerado", "aguardando_pix"]);
+    for (const r of open ?? []) {
+      const after = rows.find((d) => d.deposited_at >= String(r.generated_at ?? r.created_at) && Math.abs(d.amount - Number(r.amount)) < 0.5);
+      if (after) { await sb.from("payment_requests").update({ status: "pago", paid_at: after.deposited_at }).eq("id", r.id); paid++; }
+    }
+  }
+  return { accounts: (accs ?? []).length, deposits: found, paid, errors: errors.slice(0, 10) };
+}
+
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, x-client-info, apikey", "access-control-allow-methods": "POST, OPTIONS" };
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
@@ -116,6 +147,7 @@ Deno.serve(async (req) => {
     if (!m) return Response.json({ error: "não autorizado" }, { status: 401, headers: CORS });
   }
   const body = await req.json().catch(() => ({}));
+  if (body.action === "deposits") return Response.json(await syncDeposits(sb, (body.accounts as string[] | undefined) ?? null, Number(body.days ?? 120)), { headers: CORS });
   try { return Response.json(await inventory(sb, body.bm_id ? String(body.bm_id) : undefined), { headers: CORS }); }
   catch (e) { return Response.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500, headers: CORS }); }
 });

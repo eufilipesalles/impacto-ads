@@ -54,7 +54,7 @@ function Row({ a, req, onChange }: { a: FinanceAccount; req?: PaymentRequest; on
       <td className="num">{a.prepaid_balance === null ? <span className="muted">{a.funding_display ?? "—"}</span> : money(a.prepaid_balance)}</td>
       <td className="num">{a.avg_daily_spend ? money(a.avg_daily_spend) : "—"}</td>
       <td className="num">{a.days_left === null ? "—" : `${String(a.days_left).replace(".", ",")} d`}</td>
-      <td className="num">{a.last_topup_amount ? money(a.last_topup_amount) : <span className="muted">—</span>}</td>
+      <td className="num">{a.last_topup_amount ? <>{money(a.last_topup_amount)}{a.last_topup_at && <span className="help" style={{ display: "block", marginTop: 0 }}>{new Date(a.last_topup_at).toLocaleDateString("pt-BR")}{a.last_deposit_method ? ` · ${a.last_deposit_method}` : ""}</span>}</> : <span className="muted">—</span>}</td>
       <td><div className="fin-req">
         {req ? <PixBox r={req} onChange={onChange} />
           : a.prepaid_balance !== null ? (
